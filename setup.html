@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zap · Configuración</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <div class="card">
+    <h1>Zap · Antes de compartir</h1>
+    <p class="hint">Nada de esto sale a la Wi-Fi hasta que pulses «Iniciar Servidor».</p>
+
+    <form onsubmit="iniciar(); return false;">
+      <label for="clave">Clave / PIN de acceso (vacío = libre)</label>
+      <input type="text" id="clave" autocomplete="off">
+      <button class="primary second" type="button" onclick="generarPin()">Generar PIN</button>
+
+      <label for="maxDevices">Máximo de dispositivos</label>
+      <select id="maxDevices">
+        <option value="0">Ilimitado</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="5" selected>5</option>
+        <option value="10">10</option>
+        <option value="20">20</option>
+      </select>
+
+      <label class="check"><input type="checkbox" id="autoAccept"> Aceptar archivos automáticamente</label>
+      <p class="hint">Desactivado: el Host debe aceptar cada archivo.</p>
+
+      <details>
+        <summary>Avanzado</summary>
+        <label for="puerto">Puerto del servidor</label>
+        <input type="number" id="puerto" min="1" max="65535" value="8080">
+
+        <label for="ip">IP a exponer en la red</label>
+        <select id="ip"><option value="">Cargando IPs...</option></select>
+        <p class="hint" id="ipHint"></p>
+      </details>
+
+      <button class="primary" type="submit">Iniciar Servidor</button>
+    </form>
+    <p id="status" class="hint"></p>
+  </div>
+
+  <script>
+    function cargarIPs() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/ips", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var data;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { return; }
+        var ips = data.ips || [];
+        var select = document.getElementById("ip");
+        var hint = document.getElementById("ipHint");
+        select.innerHTML = "";
+
+        if (ips.length === 0) {
+          var none = document.createElement("option");
+          none.value = "";
+          none.textContent = "No se detectaron IP (se usará localhost)";
+          select.appendChild(none);
+          hint.textContent = "No hay interfaces de red activas.";
+          return;
+        }
+        if (ips.length === 1) {
+          var unica = document.createElement("option");
+          unica.value = ips[0];
+          unica.textContent = ips[0] + " (única detectada)";
+          select.appendChild(unica);
+          hint.textContent = "IP detectada automáticamente.";
+          return;
+        }
+
+        for (var i = 0; i < ips.length; i++) {
+          var op = document.createElement("option");
+          op.value = ips[i];
+          op.textContent = ips[0] === ips[i] ? ips[i] + " (predeterminada)" : ips[i];
+          select.appendChild(op);
+        }
+        select.value = ips[0];
+        hint.textContent = "Predeterminada: la primera conexión real detectada. " +
+          "Cambiá solo si querés exponer por otra placa (Docker, VPN, etc.).";
+      };
+      xhr.send();
+    }
+
+    function generarPin() {
+      var pin = "" + Math.floor(100000 + Math.random() * 900000);
+      document.getElementById("clave").value = pin;
+    }
+
+    function iniciar() {
+      var port = parseInt(document.getElementById("puerto").value, 10);
+      var maxDevices = parseInt(document.getElementById("maxDevices").value, 10);
+      var status = document.getElementById("status");
+
+      if (!port || port < 1 || port > 65535) { status.textContent = "Puerto inválido"; return; }
+      if (isNaN(maxDevices) || maxDevices < 0 || maxDevices > 100) { status.textContent = "Máximo inválido"; return; }
+
+      var ip = document.getElementById("ip").value;
+      if (!ip && document.getElementById("ip").options.length > 1) {
+        status.textContent = "Elegí una IP en Avanzado";
+        return;
+      }
+
+      var auto = document.getElementById("autoAccept").checked ? "1" : "0";
+      var body = "port=" + encodeURIComponent(port) +
+                 "&max_devices=" + encodeURIComponent(maxDevices) +
+                 "&key=" + encodeURIComponent(document.getElementById("clave").value) +
+                 "&auto_accept=" + auto +
+                 "&ip=" + encodeURIComponent(ip);
+
+      status.textContent = "Iniciando servidor...";
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/start", true);
+      xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+      xhr.onload = function () {
+        if (xhr.status !== 200) { status.textContent = "No se pudo iniciar"; return; }
+        status.textContent = "¡Listo! Abriendo el panel...";
+        setTimeout(function () {
+          window.location.href = "http://localhost:" + port + "/host";
+        }, 700);
+      };
+      xhr.onerror = function () {
+        status.textContent = "Error de red";
+      };
+      xhr.send(body);
+    }
+
+    cargarIPs();
+  </script>
+</body>
+</html>

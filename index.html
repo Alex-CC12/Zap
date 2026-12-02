@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zap · Transferencia Local</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <div class="card">
+    <h1>Zap · Transferencia local</h1>
+    <p class="hint">Bajá archivos de la PC o subí archivos desde este dispositivo</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabGet" onclick="switchTab('get')">Bajar del Host</button>
+    <button class="tab" id="tabSend" onclick="switchTab('send')">Subir al Host</button>
+  </div>
+
+  <div class="card panel active" id="panelGet">
+    <h2>Archivos disponibles</h2>
+    <ul id="fileList"><li>Cargando...</li></ul>
+  </div>
+
+  <div class="card panel" id="panelSend">
+    <h2>Enviar archivos a la PC</h2>
+    <input type="file" id="fileInput" multiple onchange="showFileName()">
+    <p class="fname" id="fileName">Ningún archivo seleccionado</p>
+    <button class="primary" id="uploadBtn" onclick="uploadFile()">Subir archivos</button>
+    <progress id="progressBar" value="0" max="100"></progress>
+    <p id="status"></p>
+  </div>
+
+  <div class="card" id="propagateCard" style="display:none">
+    <h2>¿Querés compartir archivos desde este dispositivo sin internet?</h2>
+    <button class="primary" id="propagateBtn" style="display:none" onclick="window.location.href='/api/propagate'">Descargar Zap para este dispositivo</button>
+    <p class="hint">Archivos que ofrece el Host:</p>
+    <ul id="payloadList"></ul>
+  </div>
+
+  <script>
+    var lastFilesJson = "";
+
+    function switchTab(which) {
+      var get = which === "get";
+      document.getElementById("panelGet").className = get ? "card panel active" : "card panel";
+      document.getElementById("panelSend").className = get ? "card panel" : "card panel active";
+      document.getElementById("tabGet").className = get ? "tab active" : "tab";
+      document.getElementById("tabSend").className = get ? "tab" : "tab active";
+    }
+
+    function loadFiles() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/files", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var json = xhr.responseText;
+        if (json === lastFilesJson) return;
+        lastFilesJson = json;
+
+        var files;
+        try { files = JSON.parse(json) || []; } catch (e) { files = []; }
+
+        var list = document.getElementById("fileList");
+        list.innerHTML = "";
+        if (files.length === 0) {
+          var empty = document.createElement("li");
+          empty.textContent = "No hay archivos en /Share";
+          list.appendChild(empty);
+          return;
+        }
+        for (var i = 0; i < files.length; i++) {
+          var name = files[i];
+          var li = document.createElement("li");
+          var span = document.createElement("span");
+          span.textContent = name;
+          var link = document.createElement("a");
+          link.href = "/download/" + encodeURIComponent(name);
+          link.setAttribute("download", name);
+          link.textContent = "Descargar";
+          li.appendChild(span);
+          li.appendChild(link);
+          list.appendChild(li);
+        }
+      };
+      xhr.send();
+    }
+
+    function showFileName() {
+      var input = document.getElementById("fileInput");
+      var label = document.getElementById("fileName");
+      if (!input.files.length) { label.textContent = "Ningún archivo seleccionado"; return; }
+      if (input.files.length === 1) { label.textContent = input.files[0].name; return; }
+      var nombres = [];
+      var tope = Math.min(input.files.length, 3);
+      for (var i = 0; i < tope; i++) nombres.push(input.files[i].name);
+      label.textContent = input.files.length + " archivos seleccionados: " + nombres.join(", ") +
+        (input.files.length > tope ? "…" : "");
+    }
+
+    function uploadFile() {
+      var input = document.getElementById("fileInput");
+      if (!input.files.length) { alert("Elegí al menos un archivo"); return; }
+
+      var archivos = [];
+      for (var i = 0; i < input.files.length; i++) archivos.push(input.files[i]);
+
+      var bar = document.getElementById("progressBar");
+      var status = document.getElementById("status");
+      var btn = document.getElementById("uploadBtn");
+      var enviados = 0;
+      var fallidos = 0;
+
+      btn.disabled = true;
+      bar.style.display = "block";
+      bar.value = 0;
+
+      function subirUno(indice) {
+        if (indice >= archivos.length) {
+          btn.disabled = false;
+          bar.value = 100;
+          var resumen = enviados + " archivo(s) enviado(s)";
+          if (fallidos > 0) resumen += ", " + fallidos + " fallido(s)";
+          status.textContent = resumen;
+          input.value = "";
+          showFileName();
+          return;
+        }
+
+        var archivo = archivos[indice];
+        status.textContent = "Subiendo " + (indice + 1) + " de " + archivos.length + ": " + archivo.name;
+        bar.value = 0;
+
+        var formData = new FormData();
+        formData.append("file", archivo);
+
+        var xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100;
+        };
+        xhr.onload = function () {
+          if (xhr.status === 200) {
+            enviados++;
+            subirUno(indice + 1);
+            return;
+          }
+          if (xhr.status === 202) {
+            var id = null;
+            try { id = JSON.parse(xhr.responseText).id; } catch (e) {}
+            status.textContent = "Esperando a que el Host acepte: " + archivo.name;
+            esperar(id, 0);
+            return;
+          }
+          if (xhr.status === 401 || xhr.status === 429) {
+            fallidos++;
+            btn.disabled = false;
+            bar.value = 0;
+            status.textContent = xhr.status === 401
+              ? "Sesión vencida: volvé a entrar"
+              : "Sin cupo: no se pudieron subir todos";
+            return;
+          }
+          fallidos++;
+          subirUno(indice + 1);
+        };
+        xhr.onerror = function () {
+          fallidos++;
+          subirUno(indice + 1);
+        };
+
+        function esperar(id, intentos) {
+          if (!id || intentos > 70) { fallidos++; subirUno(indice + 1); return; }
+          var x = new XMLHttpRequest();
+          x.open("GET", "/api/upload/status?id=" + encodeURIComponent(id), true);
+          x.onload = function () {
+            if (x.status !== 200) { fallidos++; subirUno(indice + 1); return; }
+            var res;
+            try { res = JSON.parse(x.responseText); } catch (e) {
+              fallidos++; subirUno(indice + 1); return;
+            }
+            if (res.status === "accepted") { enviados++; subirUno(indice + 1); return; }
+            if (res.status === "rejected") { fallidos++; subirUno(indice + 1); return; }
+            setTimeout(function () { esperar(id, intentos + 1); }, 1000);
+          };
+          x.onerror = function () { fallidos++; subirUno(indice + 1); };
+          x.send();
+        }
+
+        xhr.open("POST", "/api/upload", true);
+        xhr.send(formData);
+      }
+
+      subirUno(0);
+    }
+
+    function detectarSO() {
+      var u = (navigator.userAgent || "").toLowerCase();
+      if (/windows|win32|win64/.test(u)) return "windows";
+      if (/iphone|ipad|ipod/.test(u)) return "ios";
+      if (/mac os|macintosh/.test(u)) return "darwin";
+      if (/android/.test(u)) return "android";
+      if (/tizen|webos|smarttv|tv/.test(u)) return "tv";
+      if (/linux/.test(u)) return "linux";
+      return "otro";
+    }
+
+    function cargarPropagacion() {
+      var meta = null;
+      var payloads = [];
+      var metaListo = false;
+      var payloadsListo = false;
+      var deEscritorio = { windows: true, linux: true, darwin: true };
+
+      function evaluar() {
+        if (!metaListo || !payloadsListo) return;
+
+        var lista = document.getElementById("payloadList");
+        lista.innerHTML = "";
+        for (var i = 0; i < payloads.length; i++) {
+          var nombre = payloads[i];
+          var li = document.createElement("li");
+          var span = document.createElement("span");
+          span.textContent = nombre;
+          var enlace = document.createElement("a");
+          enlace.href = "/api/payloads/" + encodeURIComponent(nombre);
+          enlace.setAttribute("download", nombre);
+          enlace.textContent = "Descargar";
+          li.appendChild(span);
+          li.appendChild(enlace);
+          lista.appendChild(li);
+        }
+
+        var so = detectarSO();
+        var mismoSO = !!(meta && meta.goos === so && deEscritorio[so]);
+        document.getElementById("propagateBtn").style.display = mismoSO ? "block" : "none";
+
+        if (!mismoSO && payloads.length === 0) return; // nada que ofrecer
+        document.getElementById("propagateCard").style.display = "block";
+      }
+
+      var x1 = new XMLHttpRequest();
+      x1.open("GET", "/api/meta", true);
+      x1.onload = function () {
+        if (x1.status === 200) {
+          try { meta = JSON.parse(x1.responseText); } catch (e) { meta = null; }
+        }
+        metaListo = true;
+        evaluar();
+      };
+      x1.onerror = function () { metaListo = true; evaluar(); };
+      x1.send();
+
+      var x2 = new XMLHttpRequest();
+      x2.open("GET", "/api/payloads", true);
+      x2.onload = function () {
+        if (x2.status === 200) {
+          try { payloads = JSON.parse(x2.responseText) || []; } catch (e) { payloads = []; }
+        }
+        payloadsListo = true;
+        evaluar();
+      };
+      x2.onerror = function () { payloadsListo = true; evaluar(); };
+      x2.send();
+    }
+
+    loadFiles();
+    cargarPropagacion();
+    setInterval(loadFiles, 5000);
+    if (window.addEventListener) {
+      window.addEventListener("focus", loadFiles, false);
+    }
+  </script>
+</body>
+</html>

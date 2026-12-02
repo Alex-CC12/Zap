@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zap · Acceso</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <div class="card">
+    <h1>Zap · Transferencia local</h1>
+    <p class="hint">Esta conexión requiere clave de acceso.</p>
+
+    <form onsubmit="entrar(); return false;">
+      <label for="clave">Clave</label>
+      <input type="password" id="clave" autocomplete="current-password">
+      <button class="primary" type="submit">Entrar</button>
+    </form>
+    <p id="status" class="hint"></p>
+  </div>
+
+  <script>
+    function entrar() {
+      var status = document.getElementById("status");
+      status.textContent = "Verificando...";
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/login", true);
+      xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+      xhr.onload = function () {
+        if (xhr.status === 200) {
+          window.location.href = "/";
+        } else {
+          status.textContent = "Clave incorrecta";
+        }
+      };
+      xhr.onerror = function () {
+        status.textContent = "Error de red";
+      };
+      xhr.send("key=" + encodeURIComponent(document.getElementById("clave").value));
+    }
+  </script>
+</body>
+</html>

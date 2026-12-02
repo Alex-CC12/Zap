@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zap · Panel del Host</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <div class="card">
+    <h1>Zap · Panel del Host</h1>
+    <img class="qr big" src="/api/qr" alt="QR para abrir Zap en otro dispositivo">
+    <p class="hint">Escaneá este QR desde otro dispositivo de la misma Wi-Fi</p>
+    <p class="big-url" id="hostUrl">Cargando dirección...</p>
+    <p class="hint" id="keyStatus"></p>
+    <p class="hint" id="modeStatus"></p>
+  </div>
+
+  <div class="card" id="pendingCard">
+    <h2>Solicitudes pendientes <span class="meta" id="pendingCount"></span></h2>
+    <ul id="pendingList"><li>No hay solicitudes</li></ul>
+    <p class="pending-actions">
+      <button class="small" onclick="decidirTodos(true)">Aceptar todos</button>
+      <button class="small danger" onclick="decidirTodos(false)">Rechazar todos</button>
+    </p>
+    <p class="hint" id="pendingStatus"></p>
+  </div>
+
+  <div class="card">
+    <h2>Dispositivos conectados <span class="meta" id="deviceCount"></span></h2>
+    <ul id="deviceList"><li>Cargando...</li></ul>
+    <p class="hint">La lista se actualiza sola cada 5 segundos.</p>
+  </div>
+
+  <div class="card" id="folderCard">
+    <h2>Control del Host</h2>
+    <button class="primary" onclick="openFolder('share')">Abrir carpeta Share</button>
+    <button class="primary second" onclick="openFolder('received')">Abrir carpeta Received</button>
+    <button class="primary second" onclick="dejarDeCompartir()">Dejar de Compartir</button>
+    <p class="hint" id="openStatus"></p>
+  </div>
+
+  <script>
+    var lastDevicesJson = "";
+
+    function loadInfo() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/info", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var info;
+        try { info = JSON.parse(xhr.responseText); } catch (e) { return; }
+        document.getElementById("hostUrl").textContent = info.url;
+        document.getElementById("keyStatus").textContent = info.key_required
+          ? "Clave de acceso activa (incluida en el QR)"
+          : "Sin clave: cualquier dispositivo de la LAN puede entrar";
+        document.getElementById("modeStatus").textContent = info.auto_accept
+          ? "Modo: aceptación automática de archivos"
+          : "Modo: cada archivo requiere tu aprobación";
+      };
+      xhr.send();
+    }
+
+    function postForm(url, body, onDone) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", url, true);
+      xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+      xhr.onload = function () {
+        onDone(xhr.status === 200, xhr.responseText);
+      };
+      xhr.onerror = function () { onDone(false, ""); };
+      xhr.send(body);
+    }
+
+    function decidir(id, accept) {
+      postForm("/api/decision", "id=" + encodeURIComponent(id) + "&accept=" + (accept ? 1 : 0),
+        function (ok) {
+          document.getElementById("pendingStatus").textContent = ok
+            ? (accept ? "Archivo aceptado" : "Archivo rechazado")
+            : "No se pudo resolver la solicitud";
+          loadPending();
+        });
+    }
+
+    function decidirTodos(accept) {
+      postForm("/api/decision/all", "accept=" + (accept ? 1 : 0), function (ok, texto) {
+        if (!ok) { document.getElementById("pendingStatus").textContent = "No se pudo resolver"; return; }
+        var res;
+        try { res = JSON.parse(texto); } catch (e) { res = { accepted: 0, rejected: 0 }; }
+        document.getElementById("pendingStatus").textContent =
+          res.accepted + " aceptado(s), " + res.rejected + " rechazado(s)";
+        loadPending();
+      });
+    }
+
+    function confiar(id, valor) {
+      postForm("/api/trust", "id=" + encodeURIComponent(id) + "&trusted=" + (valor ? 1 : 0),
+        function (ok) {
+          if (!ok) { document.getElementById("openStatus").textContent = "No se pudo cambiar la confianza"; }
+          lastDevicesJson = "";
+          loadDevices();
+        });
+    }
+
+    function loadPending() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/pending", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var data;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { return; }
+        var solicitudes = data.pending || [];
+
+        document.getElementById("pendingCount").textContent = "(" + solicitudes.length + ")";
+
+        var list = document.getElementById("pendingList");
+        list.innerHTML = "";
+        if (solicitudes.length === 0) {
+          var empty = document.createElement("li");
+          empty.textContent = "No hay solicitudes";
+          list.appendChild(empty);
+          return;
+        }
+        for (var i = 0; i < solicitudes.length; i++) {
+          var p = solicitudes[i];
+          var li = document.createElement("li");
+
+          var info = document.createElement("span");
+          var titulo = document.createElement("span");
+          titulo.className = "pending-head";
+          titulo.textContent = p.filename;
+          var meta = document.createElement("span");
+          meta.className = "pending-meta";
+          meta.textContent = p.device_name + " · " + p.ip + " · " +
+            (p.size / 1024).toFixed(0) + " KB · hace " + p.age + " s";
+          info.appendChild(titulo);
+          info.appendChild(meta);
+
+          var acciones = document.createElement("span");
+          acciones.className = "pending-actions";
+          var aceptar = document.createElement("button");
+          aceptar.className = "small";
+          aceptar.textContent = "Aceptar";
+          aceptar.setAttribute("onclick", "decidir('" + p.id + "', true)");
+          var rechazar = document.createElement("button");
+          rechazar.className = "small danger";
+          rechazar.textContent = "Rechazar";
+          rechazar.setAttribute("onclick", "decidir('" + p.id + "', false)");
+          acciones.appendChild(aceptar);
+          acciones.appendChild(rechazar);
+
+          li.appendChild(info);
+          li.appendChild(acciones);
+          list.appendChild(li);
+        }
+      };
+      xhr.send();
+    }
+
+    function dejarDeCompartir() {
+      var status = document.getElementById("openStatus");
+      status.textContent = "Deteniendo el uso compartido...";
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/stop", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) { status.textContent = "No se pudo detener"; return; }
+        status.textContent = "Volviendo a la configuración...";
+        setTimeout(function () {
+          window.location.href = "http://127.0.0.1:8080/setup";
+        }, 700);
+      };
+      xhr.onerror = function () {
+        status.textContent = "Error de red";
+      };
+      xhr.send();
+    }
+
+    function loadDevices() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/devices", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var json = xhr.responseText;
+        if (json === lastDevicesJson) return;
+        lastDevicesJson = json;
+
+        var data;
+        try { data = JSON.parse(json); } catch (e) { return; }
+        var devs = data.devices || [];
+
+        var limite = data.max === 0 ? "Ilimitado" : data.max;
+        document.getElementById("deviceCount").textContent = "(" + devs.length + " / " + limite + ")";
+
+        var list = document.getElementById("deviceList");
+        list.innerHTML = "";
+
+        var hostLi = document.createElement("li");
+        var hostSpan = document.createElement("span");
+        hostSpan.textContent = "Esta PC (Host)";
+        var hostBadge = document.createElement("span");
+        hostBadge.className = "badge";
+        hostBadge.textContent = "En línea";
+        hostLi.appendChild(hostSpan);
+        hostLi.appendChild(hostBadge);
+        list.appendChild(hostLi);
+
+        if (devs.length === 0) {
+          var empty = document.createElement("li");
+          empty.textContent = "No hay invitados conectados";
+          list.appendChild(empty);
+        }
+        for (var i = 0; i < devs.length; i++) {
+          var d = devs[i];
+          var li = document.createElement("li");
+          var span = document.createElement("span");
+          span.textContent = d.name + " · " + d.ip;
+          var badge = document.createElement("span");
+          badge.className = d.trusted ? "badge" : (d.age <= 6 ? "badge" : "badge off");
+          badge.textContent = d.trusted ? "Confiable" : (d.age <= 6 ? "En línea" : "hace " + d.age + " s");
+
+          var boton = document.createElement("button");
+          boton.className = d.trusted ? "small second" : "small";
+          boton.textContent = d.trusted ? "Quitar confianza" : "Confiar";
+          boton.setAttribute("onclick", "confiar('" + d.id + "', " + (d.trusted ? 0 : 1) + ")");
+
+          li.appendChild(span);
+          li.appendChild(badge);
+          li.appendChild(boton);
+          list.appendChild(li);
+        }
+      };
+      xhr.send();
+    }
+
+    function openFolder(dir) {
+      var status = document.getElementById("openStatus");
+      status.textContent = "Abriendo carpeta...";
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/open?dir=" + dir, true);
+      xhr.onload = function () {
+        status.textContent = xhr.status === 200 ? "Carpeta abierta en la PC" : "No se pudo abrir la carpeta";
+      };
+      xhr.onerror = function () {
+        status.textContent = "No se pudo abrir la carpeta";
+      };
+      xhr.send();
+    }
+
+    // En celulares y TVs no se ofrece la gestión de carpetas ni la configuración.
+    function esDispositivoMovilOTV() {
+      var ua = navigator.userAgent || "";
+      return /android|iphone|ipad|ipod|mobile|tv|smarttv|tizen|webos/i.test(ua);
+    }
+    if (esDispositivoMovilOTV()) {
+      document.getElementById("folderCard").style.display = "none";
+    }
+
+    loadInfo();
+    loadDevices();
+    loadPending();
+    setInterval(loadDevices, 5000);
+    setInterval(loadPending, 2000);
+    if (window.addEventListener) {
+      window.addEventListener("focus", function () { loadDevices(); loadPending(); }, false);
+    }
+  </script>
+</body>
+</html>
