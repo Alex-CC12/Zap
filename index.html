@@ -3,7 +3,11 @@
 <script>
     // Repositorio oficial de GitHub: editar aquí si cambia la ubicación del repositorio.
     var GITHUB_REPO = "https://github.com/Alex-CC12/Zap/releases";
-    var RELEASE_ASSETS = { windows: "zap-windows.exe", linux: "zap-linux", darwin: "zap-darwin" };
+    var RELEASE_ASSETS = {
+      windows: { x64: "zap-windows.exe", arm64: "zap-windows-arm64.exe" },
+      linux: { x64: "zap-linux", arm64: "zap-linux-arm64" },
+      darwin: { x64: "zap-darwin", arm64: "zap-darwin-arm64" }
+    };
     var lastFilesJson = "";
 
     function switchTab(which) {
@@ -171,9 +175,22 @@
       return "otro";
     }
 
-    function mostrarPropagacion(meta) {
+    function detectarArm64(cb) {
+      try {
+        if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+          navigator.userAgentData.getHighEntropyValues(["architecture"]).then(function (data) {
+            cb(!!(data && /arm/i.test(data.architecture || "")));
+          }).catch(function () { cb(false); });
+          return;
+        }
+      } catch (e) {}
+      cb(false);
+    }
+
+    function mostrarPropagacion(meta, arm64) {
       var so = detectarSO();
-      var asset = RELEASE_ASSETS[so];
+      var assets = RELEASE_ASSETS[so];
+      var asset = assets ? (arm64 && assets.arm64 ? assets.arm64 : assets.x64) : "";
       var mismoSO = !!(meta && meta.goos === so && asset);
       var localBtn = document.getElementById("propagateBtn");
       var releaseLink = document.getElementById("releaseLink");
@@ -204,17 +221,33 @@
     }
 
     function cargarPropagacion() {
+      var meta = null;
+      var metaListo = false;
+      var armListo = false;
+      var arm64 = false;
+
+      function evaluar() {
+        if (!metaListo || !armListo) return;
+        mostrarPropagacion(meta, arm64);
+      }
+
       var xhr = new XMLHttpRequest();
       xhr.open("GET", "/api/meta", true);
       xhr.onload = function () {
-        var meta = null;
         if (xhr.status === 200) {
           try { meta = JSON.parse(xhr.responseText); } catch (e) { meta = null; }
         }
-        mostrarPropagacion(meta);
+        metaListo = true;
+        evaluar();
       };
-      xhr.onerror = function () { mostrarPropagacion(null); };
+      xhr.onerror = function () { meta = null; metaListo = true; evaluar(); };
       xhr.send();
+
+      detectarArm64(function (esArm) {
+        arm64 = esArm;
+        armListo = true;
+        evaluar();
+      });
     }
 
     loadFiles();

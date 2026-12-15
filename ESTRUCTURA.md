@@ -197,11 +197,12 @@ Descargas/                 # o cualquier carpeta que contenga el .exe
   - Subida secuencial, una request por archivo, con progreso y polling de
     aprobación (`202` + `/api/upload/status`).
   - Tarjeta de propagación plegable: consulta `/api/meta` y detecta el SO del
-    invitado. Si coincide con el Host, ofrece la descarga local por
-    `/api/propagate` y mantiene GitHub como opción secundaria; si es otro SO de
-    escritorio, enlaza directo al asset oficial de GitHub Releases; en móviles
-    y TV enlaza a la página de releases. La URL del repo y los nombres de los
-    assets se editan en las constantes `GITHUB_REPO` y `RELEASE_ASSETS`.
+    invitado (y ARM64 cuando el navegador lo expone). Si coincide con el Host,
+    ofrece la descarga local por `/api/propagate` y mantiene GitHub como opción
+    secundaria; si es otro SO de escritorio, enlaza directo al asset oficial de
+    GitHub Releases; en móviles y TV enlaza a la página de releases. La URL del
+    repo y los nombres de los assets (x64 y arm64) se editan en las constantes
+    `GITHUB_REPO` y `RELEASE_ASSETS`.
 - `login.html`: ingreso de PIN cuando la sesión no está autorizada.
 - `style.css`: estilos comunes.
 

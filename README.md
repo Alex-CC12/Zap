@@ -39,7 +39,7 @@
 La tarjeta **Compartir** de la vista del invitado ofrece únicamente binarios oficiales:
 
 - **Mismo sistema operativo que el Host:** descarga directa del binario en ejecución por la red local (`GET /api/propagate`), sin internet.
-- **Otro sistema operativo de escritorio:** descarga directa del asset oficial para ese sistema en GitHub Releases (`zap-windows.exe`, `zap-linux` o `zap-darwin`).
+- **Otro sistema operativo de escritorio:** descarga directa del asset oficial para ese sistema en GitHub Releases (`zap-windows.exe` / `zap-windows-arm64.exe`, `zap-linux` / `zap-linux-arm64`, `zap-darwin` / `zap-darwin-arm64`). Si el navegador expone la arquitectura ARM64, se elige el binario ARM64; en caso contrario se usa x64.
 - **Móviles y TV:** enlace a la página de releases oficiales, ya que no existe binario de escritorio para esas plataformas.
 - Cuando la descarga local está disponible, el enlace a GitHub Releases se mantiene visible como opción secundaria.
 - No se leen ni comparten binarios de carpetas locales. La URL del repositorio y los nombres de los assets se configuran en las constantes `GITHUB_REPO` y `RELEASE_ASSETS` al inicio del `<script>` de `index.html`.
