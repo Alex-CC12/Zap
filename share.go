@@ -10,11 +10,14 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
 	shareSourceFolder   = "share"
 	shareSourceExternal = "external"
+	// pickerTimeout es el máximo que puede quedar abierto el selector nativo.
+	pickerTimeout = 10 * time.Minute
 )
 
 // SharedItem es un archivo que el Host decidió exponer a los invitados.
@@ -59,11 +62,7 @@ func sharedFilePath() string {
 	if sharedFileOverride != "" {
 		return sharedFileOverride
 	}
-	dir := "."
-	if exe, err := os.Executable(); err == nil {
-		dir = filepath.Dir(exe)
-	}
-	return filepath.Join(dir, "shared.json")
+	return appPath("shared.json")
 }
 
 func loadShared() {
@@ -392,7 +391,7 @@ func handleShareList(w http.ResponseWriter, r *http.Request) {
 	folder, _ := filepath.Abs(shareDir)
 	sharedMu.Unlock()
 
-	writeJSON(w, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"items":      items,
 		"candidates": candidates,
 		"folder":     folder,
@@ -483,7 +482,7 @@ func handleSharePick(w http.ResponseWriter, r *http.Request) {
 	}
 	sharedMu.Unlock()
 
-	writeJSON(w, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"added":   agregados,
 		"skipped": omitidos,
 		"errors":  errores,
@@ -503,7 +502,7 @@ func handleListShared(w http.ResponseWriter, r *http.Request) {
 		files = append(files, guestFile{ID: it.ID, Name: it.Name})
 	}
 	sharedMu.Unlock()
-	writeJSON(w, files)
+	writeJSON(w, http.StatusOK, files)
 }
 
 func handleDownloadShared(w http.ResponseWriter, r *http.Request) {

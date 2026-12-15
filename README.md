@@ -1,180 +1,96 @@
-# Zap · Transferencia local "cero instalación"
+<p align="center"><img src="assets/zap_app_logo.svg" alt="Zap" width="320" /></p>
 
-Un único dispositivo (Host) corre el servidor y los demás entran desde su navegador
-por IP local + puerto, sin instalar nada. 100 % local, sin internet y sin
-dependencias externas (solo la librería estándar de Go).
+<p align="center"><strong>Transferencia de archivos ultra rápida en red local, 100% offline y sin dependencias externas.</strong></p>
 
-## Compilar
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.27+" />
+  <img src="https://img.shields.io/badge/Zero%20Dependencies-%E2%9C%93-10b981?style=flat-square" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/Offline%20%2F%20LAN-100%25-0ea5e9?style=flat-square" alt="Offline / LAN" />
+  <img src="https://img.shields.io/badge/Cross%20Platform-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square" alt="Cross-Platform" />
+</p>
 
+---
+
+## Descripción y Características Principales
+
+**Zap** convierte a cualquier PC en un servidor de archivos para tu red local. Un único binario portable escrito en Go (solo `stdlib`) sirve una interfaz web embebida y permite compartir archivos entre la computadora y cualquier otro dispositivo conectado a la misma red, sin internet, sin instalaciones y sin cuentas.
+
+- **Un solo binario portable:** compilado únicamente con la librería estándar de Go, sin frameworks, CDNs ni dependencias externas. Los HTML, CSS y JS se embeben con `//go:embed`.
+- **Interfaz web para todos los dispositivos:** funciona en PC, móviles y Android TV. Incluye diseño responsive, tarjetas plegables, panel lateral/cajón inferior y controles accesibles por teclado o D-pad.
+- **Detección inteligente de IPs locales:** enumera las IPv4 activas de la máquina, excluye loopback y prioriza las interfaces reales (Wi-Fi/Ethernet) sobre las virtuales (Docker, VPN, WSL, etc.), que quedan al final y no se eligen por defecto.
+- **QR generado en Go puro:** el código QR se dibuja localmente con el encoder propio del proyecto (`qr.go`), sin servicios externos, e incluye la URL local y el PIN si se configuró una clave.
+- **Aprobación de archivos entrantes:** los archivos pueden aceptarse automáticamente, entrar directo si el dispositivo es confiable o quedar en espera en `Pending/` hasta que el Host decida. Al aceptar se guardan en `Received/`.
+- **Selección explícita de archivos compartidos:** el Host elige qué ofrecer desde `Share/` o agrega archivos externos mediante el selector nativo de la PC. La lista se guarda en `shared.json`.
+- **Modo propagación en red local:** el Host puede ofrecer su propio ejecutable (`os.Executable()`) y los archivos de `Zap/payloads/` para que otros equipos descarguen la aplicación o payloads según su sistema operativo.
+- **Cierre automático del servidor:** el panel del Host envía latidos; al cerrar sus pestañas, Zap espera unos segundos y apaga el proceso.
+- **Multiplataforma:** se compila para Windows, Linux y macOS. Todos los datos de runtime quedan encapsulados en una única carpeta `Zap/`.
+
+## Cómo funciona (flujo rápido)
+
+1. **Arranque seguro (solo localhost).** Al ejecutar el binario se levanta un servidor temporal en `http://127.0.0.1:8080/setup`. Nadie en la LAN puede acceder todavía. Desde ahí se definen el PIN opcional, el máximo de dispositivos, la aceptación automática, el puerto y la IP a exponer.
+2. **Exposición en la LAN.** Al confirmar la configuración se guarda `Zap/config.json`, se cierra el servidor temporal y se levanta el servidor definitivo en `0.0.0.0:<puerto>`. El panel del Host se abre en `http://localhost:<puerto>/host` con el QR, la URL de invitado y los controles de administración.
+3. **Acceso de invitados.** Los invitados entran por la IP local o escaneando el QR. Si hay PIN, deben ingresarlo una vez; el cupo de dispositivos activos se controla automáticamente.
+4. **Archivos entrantes.** Con aceptación automática o un dispositivo marcado como confiable, el archivo se guarda directo en `Zap/Received/`. En caso contrario se aloja temporalmente en `Zap/Pending/` y el Host lo acepta o rechaza desde el panel; si no se decide en 60 segundos, se rechaza solo y se borra el temporal.
+5. **Archivos salientes.** El Host comparte u oculta archivos de `Zap/Share/` y puede agregar archivos externos por referencia usando el selector nativo de la PC (no se copian). Los invitados solo ven los archivos seleccionados que todavía existan y los descargan por ID.
+6. **Cierre automático.** Mientras el panel del Host está abierto se envían latidos cada 10 segundos. Al cerrar la pestaña, el servidor espera 5 segundos de gracia y se apaga; una recarga cancela el apagado y un respaldo por inactividad lo apaga tras 2 minutos si el navegador muere sin avisar. El botón **Dejar de Compartir** vuelve al setup sin disparar ese cierre.
+
+## Compilación y ejecución
+
+Requiere **Go 1.27+** (el módulo declara `go 1.27.4`). No hay dependencias externas que descargar.
+
+### Windows (sin ventana de consola)
+
+```powershell
+go build -ldflags="-H windowsgui" -o zap.exe .
 ```
-go build -ldflags="-H windowsgui" -o servidor.exe .
+
+Luego ejecuta `zap.exe`. Se abrirá `http://127.0.0.1:8080/setup` en el navegador. Usa `go build` en lugar de `go run` para que el Firewall de Windows recuerde el permiso de red.
+
+### Linux / macOS
+
+```bash
+go build -o zap .
 ```
 
-> `-H windowsgui` evita la ventana negra de terminal. El `.` final compila todos
-> los archivos Go. Usá `go build` (no `go run`) para que el Firewall de Windows
-> recuerde el permiso en redes privadas.
+Ejecuta `./zap` y abre `http://127.0.0.1:8080/setup`.
 
-## Fase 1 — Configuración (solo localhost)
+### Tests
 
-Al hacer doble clic en `servidor.exe`, Go levanta un servidor temporal escuchando
-**solo en `127.0.0.1:8080`** y abre `http://127.0.0.1:8080/setup`.
-Nadie en la Wi-Fi puede verlo todavía. El formulario está siempre limpio:
+```bash
+go test ./...
+```
 
-- **Clave / PIN** (vacío = libre) y botón **Generar PIN**.
-- **Máximo de dispositivos**: Ilimitado, 1, 2, 5, 10 o 20.
-- **Aceptar archivos automáticamente** (desactivado por defecto): si está
-  desmarcado, cada archivo requiere la aprobación del Host.
-- **Avanzado → Puerto** (default 8080) e **IP a exponer en la red**. Las IPs se
-  detectan con `net.Interfaces()` (sin consultar internet): se listan todas las
-  IPv4 de interfaces activas, excluyendo loopback. Por defecto queda preseleccionada
-  la primera IP de una interfaz real (Wi-Fi/Ethernet): las de Docker/VPN/virtuales
-  se ordenan al final y hay que elegirlas explícitamente si se quiere usar una.
+## Estructura en Runtime
 
-Con `Iniciar Servidor` se envía `POST /api/start`.
+Al ejecutarse, Zap resuelve su ubicación con `os.Executable()` y concentra todo en una única carpeta raíz `Zap/` junto al binario:
 
-## Fase 2 — Uso compartido
+```text
+Descargas/                    # carpeta donde esté el ejecutable
+├─ zap.exe
+└─ Zap/                       # raíz única de datos (se crea automáticamente)
+   ├─ Share/                  # archivos candidatos a compartir
+   ├─ Received/               # archivos aceptados
+   ├─ Pending/                # staging temporal de subidas pendientes
+   ├─ payloads/               # archivos ofrecidos en el modo propagación
+   ├─ config.json             # preferencias del Host
+   ├─ shared.json             # selección de archivos compartidos
+   └─ zap.log                 # registro local de actividad
+```
 
-Go cierra el servidor temporal y levanta el definitivo en **`0.0.0.0:<puerto>`**.
-El navegador se redirige a `http://localhost:<puerto>/host`, que muestra:
+Si el ejecutable ya está dentro de una carpeta llamada `Zap/` (sin distinguir mayúsculas), se usa esa misma carpeta y no se anida `Zap/Zap/`. El directorio donde vive el ejecutable queda limpio: no se crean archivos sueltos fuera de esa raíz.
 
-- QR gigante con la IP LAN (y el PIN incluido en la URL si se configuró).
-- **Solicitudes pendientes**: quién envía, nombre, tamaño y antigüedad, con
-  Aceptar / Rechazar y botones para aceptar o rechazar todas. Se actualizan cada 2 s.
-- Lista de dispositivos conectados, con opción **Confiar** / **Quitar confianza**.
-- **Archivos compartidos**: selección explícita de qué ve el invitado, desde
-  `Share/` o con el selector nativo de la PC para archivos externos.
-- Botones para abrir `Share/` y `Received/`, y archivos recibidos.
-- Botón **Dejar de Compartir**.
-- **Cierre automático**: mientras el panel está abierto envía latidos; al cerrar
-  su pestaña, Zap apaga el servidor tras 5 segundos de gracia (una recarga lo
-  cancela).
+## Seguridad y Privacidad
 
-En el celular o TV, el QR abre `http://IP:<puerto>/`. El invitado ve «Esperando a
-que el Host acepte…» mientras su archivo está pendiente, y continúa con el
-siguiente cuando se resuelve.
+- **Panel del Host solo por localhost:** `/host` y las APIs administrativas están restringidas a loopback; cualquier invitado de la LAN que intente acceder recibe un error `403`. El servidor de configuración inicial (`127.0.0.1:8080`) tampoco es accesible desde la red.
+- **Acceso de invitados con PIN y cupo:** se puede configurar una clave de acceso, que se valida contra una cookie de sesión. Además se aplica un límite de dispositivos activos con timeout por inactividad (15 s) y la confianza de un dispositivo se pierde al reiniciar la sesión.
+- **Descargas por lista blanca:** los invitados solo pueden descargar archivos seleccionados y existentes, identificados por un ID interno (`/download/{id}`); nunca se exponen rutas del sistema ni se aceptan rutas arbitrarias en las peticiones.
+- **Saneamiento de nombres:** los nombres se limpian con `filepath.Base` y las colisiones se resuelven con sufijos (`archivo (2).ext`, `archivo (3).ext`, etc.). Los payloads también sanean el nombre antes de servirse.
+- **Archivos externos solo desde la PC del Host:** se agregan exclusivamente mediante el selector nativo que corre en la máquina del Host; el navegador no puede enviar rutas. Se guardan por referencia, así que si el archivo se mueve o se elimina deja de ofrecerse.
+- **Limpieza de temporales:** los archivos en `Pending/` se eliminan al rechazarse, al expirar o al reiniciar/detener la sesión.
+- **100% local y offline:** no hay conexiones a internet, telemetría ni recursos remotos; todas las interfaces y estilos están embebidos en el binario.
 
-### Selección de archivos compartidos
+> **Nota:** el PIN se guarda en texto plano dentro de `Zap/config.json`. Zap es una herramienta práctica para redes locales de confianza, no un sistema de seguridad frente a accesos físicos o compromisos del equipo Host.
 
-- El invitado **solo** puede listar y descargar los archivos que el Host haya
-  marcado en la tarjeta **Archivos compartidos**.
-- En «Archivos en la carpeta Share» cada archivo tiene un botón
-  **Compartir/Ocultar**. Los archivos nuevos que aparezcan en `Share/` quedan
-  ocultos hasta que el Host los marque.
-- **Agregar archivo fuera de Share…** abre el selector nativo de archivos en la
-  PC del Host (Windows: diálogo de Windows; macOS/Linux: `osascript` o
-  `zenity`/`kdialog`). El archivo se agrega por **referencia**: no se copia, y si
-  después se mueve o se borra deja de ofrecerse (el Host lo ve como «no
-  encontrado»).
-- La selección se guarda en `shared.json` y sobrevive reinicios. La primera vez
-  que se ejecuta esta versión, si `shared.json` no existe, se seleccionan todos
-  los archivos que ya estaban en `Share/` para no romper el uso anterior.
+---
 
-### Aprobación de archivos
-
-- Con **aceptar automáticamente** activado, o si el dispositivo fue marcado como
-  **confiable**, el archivo se guarda directo en `Received/` (respuesta 200).
-- Si no, se copia a `Pending/` y se responde `202` con un id. El invitado consulta
-  el estado cada segundo. Al aceptar se mueve a `Received/` (con sufijo si el
-  nombre ya existía); al rechazar se borra.
-- Si el Host no decide en **60 segundos**, la solicitud se rechaza automáticamente.
-- La confianza es **solo de la sesión**: se pierde al reiniciar o al volver a
-  configurar. `Pending/` también se limpia en esos momentos.
-
-El panel `/host` es solo localhost: un invitado de la LAN que intente entrar
-recibe 403.
-
-## Modo Propagación (binario liviano + `./payloads`)
-
-Cualquier invitado puede llevarse la app a otro dispositivo de la red sin internet:
-
-- `GET /api/propagate` sirve **el mismo binario en ejecución** (`os.Executable()`)
-  como descarga, con nombre `zap-<SO>.exe` en Windows y `zap-<SO>` en Linux/macOS.
-- `GET /api/payloads` lista los archivos de `./payloads` (como `zap-windows.exe`,
-  `zap-linux`, `zap-darwin` o `zap-mac.dmg`), y `GET /api/payloads/{archivo}` los
-  baja. Los nombres se sane con `filepath.Base`.
-- Al pie de la vista del invitado aparece una tarjeta discreta con **todos** los
-  payloads que ofrece el Host (cada uno con su botón de descarga) y, si el SO del
-  visitante coincide con el del Host, un botón a `/api/propagate`. Si no hay nada
-  que ofrecer, la tarjeta permanece oculta.
-
-En Linux/macOS el archivo descargado no tendrá permiso de ejecución: hay que
-hacer `chmod +x` en el dispositivo destino (no se puede hacer desde el navegador).
-En esta etapa **no se compilan binarios para otros SO** ni se agregan scripts de
-build cruzado: `./payloads` se llena manualmente con los archivos que quieras
-ofrecer.
-
-## Dejar de compartir
-
-Cierra el servidor de red, vuelve al setup en `127.0.0.1:8080` y arma un
-temporizador de **30 segundos**. Si no se confirma `Iniciar Servidor`, el programa
-se cierra solo; si se confirma, el temporizador se cancela. No se puede
-reconfigurar mientras se está compartiendo.
-
-También podés **cerrar la pestaña del panel del Host**: Zap detecta el cierre,
-espera 5 segundos por si fue una recarga y apaga el proceso. Si el navegador se
-cierra de golpe y no alcanza a avisar, el respaldo por latidos lo apaga al no
-recibir señales durante 2 minutos.
-
-## Archivos generados
-
-| Archivo | Contenido |
-|---|---|
-| `config.json` | IP elegida, puerto, máximo, PIN y modo de aceptación usados |
-| `shared.json` | Archivos que el Host decidió compartir (y rutas externas) |
-| `zap.log` | Arranque, conexiones, confianza, solicitudes, decisiones, recibidos y errores |
-| `Pending/` | Archivos esperando aprobación (se limpia al iniciar/detener) |
-| `payloads/` | Binarios listos para propagar a otros sistemas |
-
-No se muestra ninguna ventana: si algo falla, mirá `zap.log`.
-
-## Endpoints
-
-### Servidor temporal (127.0.0.1:8080)
-| Ruta | Descripción |
-|---|---|
-| `GET /setup` | Formulario (embebido) |
-| `GET /style.css` | Estilos (embebidos) |
-| `GET /api/ips` | IPv4 detectadas en interfaces activas (sin loopback) |
-| `POST /api/start` | Guarda la configuración (incluida la IP) y levanta el servidor de red |
-
-### Servidor de red (0.0.0.0:puerto)
-| Ruta | Acceso | Descripción |
-|---|---|---|
-| `GET /` | Invitado (con PIN si hace falta) | Vista de transferencia |
-| `GET /host` | Solo localhost | Panel del Host (embebido) |
-| `GET /style.css` | Público | Estilos compartidos |
-| `GET /api/info` | Solo localhost | URL LAN, puerto, PIN y modo |
-| `GET /api/meta` | Público | `{"goos": runtime.GOOS}` del Host |
-| `GET /api/propagate` | Invitado (PIN/cupo) | Descarga el binario en ejecución |
-| `GET /api/payloads` | Invitado (PIN/cupo) | Lista de archivos en `./payloads` |
-| `GET /api/payloads/{archivo}` | Invitado (PIN/cupo) | Descarga un payload |
-| `GET /api/qr` | Solo localhost | QR de la URL del invitado (`/qr.png` es alias) |
-| `GET /api/devices` | Solo localhost | Dispositivos activos y confiables |
-| `POST /api/trust` | Solo localhost | Marca/desmarca un dispositivo como confiable |
-| `GET /api/pending` | Solo localhost | Solicitudes pendientes |
-| `POST /api/decision` | Solo localhost | `{id, accept}` |
-| `POST /api/decision/all` | Solo localhost | Acepta/rechaza todas las pendientes |
-| `GET /api/upload/status` | Invitado | Estado de una solicitud (`?id=`) |
-| `POST /api/stop` | Solo localhost | Deja de compartir y vuelve al setup |
-| `POST /api/host/ping` | Solo localhost | Latido del panel del Host (`id`) |
-| `POST /api/host/close` | Solo localhost | Avisa que se cerró una pestaña (`id`) |
-| `GET /api/share` | Solo localhost | Archivos compartidos y candidatos de `Share/` |
-| `POST /api/share/toggle` | Solo localhost | `{name, selected}`: comparte u oculta un archivo de `Share/` |
-| `POST /api/share/remove` | Solo localhost | `{id}`: quita un archivo de la lista (no borra el archivo) |
-| `POST /api/share/pick` | Solo localhost | Abre el selector nativo y agrega archivos externos por referencia |
-| `POST /api/open?dir=share\|received` | Solo localhost | Abre la carpeta en el Host |
-| `POST /api/login` | Público | Valida el PIN y fija cookie de sesión |
-| `GET /api/files` | Invitado | JSON de archivos compartidos (`[{id,name}]`) |
-| `GET /api/received` | Solo localhost | JSON de `Received/` |
-| `GET /download/{id}` | Invitado | Descarga un archivo de la lista compartida |
-| `POST /api/upload` | Invitado | Subida a `Received/` o `Pending/` (campo `file`) |
-
-## Notas
-
-- El QR se genera con un encoder propio en `qr.go` (modo byte, nivel M,
-  versiones 1-10), portado de Nayuki's QR Code generator (MIT). Sin librerías
-  externas.
-- Los nombres de archivo se sanea con `filepath.Base`; si hay colisión se usa
-  `archivo (2).ext`, `archivo (3).ext`, etc.
-- El PIN se guarda en texto plano en `config.json`: es una herramienta de LAN,
-  no un sistema seguro frente a quien tenga acceso físico a la PC.
+<p align="center"><sub>Más detalles de la arquitectura interna en <a href="ESTRUCTURA.md">ESTRUCTURA.md</a>.</sub></p>

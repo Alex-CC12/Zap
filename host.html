@@ -1,61 +1,4 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Zap · Panel del Host</title>
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-
-<div class="page">
-<div class="card card-hero">
-<div class="brand">
-<span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
-<div class="brand-text"><h1>Panel del Host</h1><p class="sub">Zap · transferencia local</p></div>
-<span class="badge live"><span class="live-dot"></span>En vivo</span>
-</div>
-<div class="pills"><p class="badge off" id="keyStatus"></p><p class="badge off" id="modeStatus"></p></div>
-<button class="primary danger" onclick="dejarDeCompartir()">Dejar de Compartir</button>
-<p class="hint center">Al cerrar esta pestaña, el servidor se apaga solo.</p>
-</div>
-
-<div class="card">
-<h2>Conexión</h2>
-<img class="qr big" src="/api/qr" alt="Código QR">
-<p class="hint center">Escaneá el QR desde otro dispositivo.</p>
-<p class="big-url" id="hostUrl">Cargando dirección...</p>
-<div class="quick-row" id="folderCard">
-<button class="primary second" onclick="openFolder('share')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Share</button>
-<button class="primary second" onclick="openFolder('received')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Received</button>
-<p class="hint" id="openStatus"></p>
-</div>
-</div>
-
-<div class="card" id="shareCard">
-<h2>Archivos compartidos <span class="meta" id="shareCount"></span></h2>
-<p class="hint" id="shareFolder"></p>
-<ul id="sharedList"><li>Cargando...</li></ul>
-<button class="primary" id="pickShareBtn" onclick="elegirArchivosExternos()">Agregar archivo fuera de Share…</button>
-<p class="hint">Solo estos archivos son visibles para los invitados.</p>
-<p class="hint" id="shareStatus"></p>
-<h2 style="margin-top:18px">Archivos en la carpeta Share</h2>
-<ul id="shareCandidates"><li>Cargando...</li></ul>
-<button class="primary second" onclick="loadShare()">Actualizar lista</button>
-</div>
-
-<div class="card card-warn" id="pendingCard">
-<h2>Solicitudes pendientes <span class="meta" id="pendingCount"></span></h2>
-<ul id="pendingList"><li>No hay solicitudes</li></ul>
-<p class="pending-actions"><button class="small" onclick="decidirTodos(true)">Aceptar todos</button><button class="small danger" onclick="decidirTodos(false)">Rechazar todos</button></p>
-<p class="hint" id="pendingStatus"></p>
-</div>
-
-<div class="card">
-<h2>Dispositivos conectados <span class="meta" id="deviceCount"></span></h2>
-<ul id="deviceList"><li>Cargando...</li></ul>
-</div>
-</div>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Zap · Panel del Host</title><link rel="stylesheet" href="/style.css"></head><body><div class="page page-host"><div class="card card-hero"><div class="brand"><span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span><div class="brand-text"><h1>Panel del Host</h1><p class="sub">Zap · transferencia local</p></div><span class="badge">● En vivo</span></div><div class="pills"><p class="badge off" id="keyStatus"></p><p class="badge off" id="modeStatus"></p></div><button class="primary danger" onclick="dejarDeCompartir()">Dejar de Compartir</button><p class="hint center">Cerrar la pestaña apaga el servidor.</p></div><details class="card" open><summary class="card-sum">Conexión</summary><img class="qr big" src="/api/qr" alt="QR"><p class="hint center">Escaneá el QR desde otro equipo.</p><p class="big-url" id="hostUrl">Cargando...</p><div class="quick-row" id="folderCard"><button class="primary second" onclick="openFolder('share')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Share</button><button class="primary second" onclick="openFolder('received')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Received</button><p class="hint" id="openStatus"></p></div></details><div class="card" id="shareCard"><h2>Archivos compartidos <span class="meta" id="shareCount"></span></h2><p class="hint" id="shareFolder"></p><ul id="sharedList"><li>Cargando...</li></ul><button class="primary" id="pickShareBtn" onclick="elegirArchivosExternos()">Agregar archivo externo…</button><p class="hint">Solo estos se comparten.</p><p class="hint" id="shareStatus"></p><h2 style="margin-top:18px">Carpeta Share</h2><ul id="shareCandidates"><li>Cargando...</li></ul><button class="primary second" onclick="loadShare()">Actualizar lista</button></div></div><button class="small second side-tab" id="sideTab" type="button" onclick="toggleSide()" aria-expanded="true" aria-controls="sideBody">Ocultar panel</button><div class="side" id="sidePanel"><div class="side-body" id="sideBody"><div class="card"><h2>Dispositivos <span class="meta" id="deviceCount"></span></h2><ul id="deviceList"><li>Cargando...</li></ul></div><div class="card card-warn" id="pendingCard"><h2>Solicitudes <span class="meta" id="pendingCount"></span></h2><ul id="pendingList"><li>No hay solicitudes</li></ul><p class="pending-actions"><button class="small" onclick="decidirTodos(true)">Aceptar todos</button><button class="small danger" onclick="decidirTodos(false)">Rechazar todos</button></p><p class="hint" id="pendingStatus"></p></div></div></div>
 
 <script>
     var lastDevicesJson = "";
@@ -87,6 +30,21 @@
       };
       xhr.onerror = function () { onDone(false, ""); };
       xhr.send(body);
+    }
+
+    // Fila título + detalle usada por Solicitudes y Archivos compartidos.
+    function itemInfo(titulo, detalle, completo) {
+      var info = document.createElement("span");
+      var head = document.createElement("span");
+      head.className = "pending-head";
+      head.textContent = titulo;
+      var meta = document.createElement("span");
+      meta.className = "pending-meta";
+      meta.textContent = detalle;
+      if (completo) meta.title = completo;
+      info.appendChild(head);
+      info.appendChild(meta);
+      return info;
     }
 
     function decidir(id, accept) {
@@ -142,16 +100,9 @@
           var p = solicitudes[i];
           var li = document.createElement("li");
 
-          var info = document.createElement("span");
-          var titulo = document.createElement("span");
-          titulo.className = "pending-head";
-          titulo.textContent = p.filename;
-          var meta = document.createElement("span");
-          meta.className = "pending-meta";
-          meta.textContent = p.device_name + " · " + p.ip + " · " +
-            (p.size / 1024).toFixed(0) + " KB · hace " + p.age + " s";
-          info.appendChild(titulo);
-          info.appendChild(meta);
+          var info = itemInfo(p.filename,
+            p.device_name + " · " + p.ip + " · " +
+            (p.size / 1024).toFixed(0) + " KB · hace " + p.age + " s");
 
           var acciones = document.createElement("span");
           acciones.className = "pending-actions";
@@ -279,20 +230,10 @@
           var item = items[i];
           var li = document.createElement("li");
 
-          var info = document.createElement("span");
-          var titulo = document.createElement("span");
-          titulo.className = "pending-head";
-          titulo.textContent = item.name;
-          var meta = document.createElement("span");
-          meta.className = "pending-meta";
           var origen = item.source === "external" ? "Fuera de Share" : "Carpeta Share";
-          meta.textContent = origen + (item.exists ? "" : " · no encontrado");
-          if (item.source === "external") {
-            meta.textContent += " · " + item.path;
-            meta.title = item.path;
-          }
-          info.appendChild(titulo);
-          info.appendChild(meta);
+          var detalle = origen + (item.exists ? "" : " · no encontrado");
+          if (item.source === "external") detalle += " · " + item.path;
+          var info = itemInfo(item.name, detalle, item.source === "external" ? item.path : "");
 
           var acciones = document.createElement("span");
           acciones.className = "pending-actions";
@@ -416,15 +357,29 @@
       xhr.send();
     }
 
+    function toggleSide(ocultar) {
+      var panel = document.getElementById("sidePanel");
+      if (!panel) return;
+      var off = ocultar === true || (ocultar !== false && panel.className.indexOf("off") < 0);
+      panel.className = off ? "side off" : "side";
+      document.getElementById("sideBody").style.display = off ? "none" : "";
+      var tab = document.getElementById("sideTab");
+      tab.textContent = off ? "Mostrar panel" : "Ocultar panel";
+      tab.setAttribute("aria-expanded", off ? "false" : "true");
+      document.body.className = off ? "side-off" : "";
+    }
+
     // En celulares y TVs no se ofrece la gestión de carpetas ni la configuración.
     function esDispositivoMovilOTV() {
       var ua = navigator.userAgent || "";
       return /android|iphone|ipad|ipod|mobile|tv|smarttv|tizen|webos/i.test(ua);
     }
-    if (esDispositivoMovilOTV()) {
+    var movil = esDispositivoMovilOTV();
+    if (movil) {
       document.getElementById("folderCard").style.display = "none";
       document.getElementById("shareCard").style.display = "none";
     }
+    if (movil || window.innerWidth < 900) toggleSide(true);
 
     // ---- Presencia del panel: al cerrar esta pestaña se apaga el servidor ----
     var hostTabId = (function () {
@@ -476,5 +431,4 @@
       window.addEventListener("focus", function () { loadDevices(); loadPending(); loadShare(); }, false);
     }
   </script>
-</body>
-</html>
+</body></html>

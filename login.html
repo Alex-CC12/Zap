@@ -1,27 +1,4 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Zap · Acceso</title>
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-
-<div class="page page-narrow page-center">
-<div class="card card-hero">
-<div class="center-head">
-<span class="brand-icon lg"><svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-<h1>Zap</h1><p class="sub">Necesitás la clave de acceso</p>
-</div>
-<form onsubmit="entrar(); return false;">
-<label class="center" for="clave">Clave</label>
-<input type="password" id="clave" autocomplete="current-password" class="pin-input">
-<button class="primary" type="submit">Entrar</button>
-</form>
-<p id="status" class="hint center"></p>
-</div>
-</div>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Zap · Acceso</title><link rel="stylesheet" href="/style.css"></head><body><div class="page page-narrow page-center"><div class="card card-hero"><div class="center"><span class="brand-icon"><svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><h1>Zap</h1><p class="sub">Necesitás la clave</p></div><form onsubmit="entrar(); return false;"><label class="center" for="clave">Clave</label><input type="password" id="clave" autocomplete="current-password" class="pin-input"><button class="primary" type="submit">Entrar</button></form><p id="status" class="hint center"></p></div></div>
 
 <script>
     function entrar() {
@@ -43,5 +20,4 @@
       xhr.send("key=" + encodeURIComponent(document.getElementById("clave").value));
     }
   </script>
-</body>
-</html>
+</body></html>

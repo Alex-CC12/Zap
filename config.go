@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strconv"
 )
 
@@ -21,11 +20,7 @@ func defaultConfig() Config {
 }
 
 func configPath() string {
-	dir := "."
-	if exe, err := os.Executable(); err == nil {
-		dir = filepath.Dir(exe)
-	}
-	return filepath.Join(dir, "config.json")
+	return appPath("config.json")
 }
 
 // loadConfig devuelve la configuración y si el archivo existe y es válido.

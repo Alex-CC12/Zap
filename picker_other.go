@@ -9,10 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"time"
 )
-
-const pickerTimeout = 10 * time.Minute
 
 func pickFiles() ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), pickerTimeout)

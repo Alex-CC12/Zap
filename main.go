@@ -41,12 +41,6 @@ const (
 )
 
 var (
-	shareDir    = "./Share"
-	receivedDir = "./Received"
-	pendingDir  = "./Pending"
-)
-
-var (
 	cfg       Config
 	currentIP string
 	baseURL   string
@@ -60,11 +54,7 @@ var (
 )
 
 func initLog() {
-	dir := "."
-	if exe, err := os.Executable(); err == nil {
-		dir = filepath.Dir(exe)
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "zap.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+	f, err := os.OpenFile(appPath("zap.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err == nil {
 		logFile = f
 	}
@@ -95,6 +85,9 @@ func updateURLs() {
 }
 
 func main() {
+	if err := os.MkdirAll(getAppRoot(), os.ModePerm); err != nil {
+		fmt.Fprintln(os.Stderr, "No se pudo crear la carpeta de datos:", err)
+	}
 	initLog()
 	if logFile != nil {
 		defer logFile.Close()
@@ -153,7 +146,7 @@ func startSetupServer() error {
 	})
 	mux.HandleFunc("/style.css", serveCSS)
 	mux.HandleFunc("/api/ips", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]interface{}{"ips": getLocalIPs()})
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ips": getLocalIPs()})
 	})
 	mux.HandleFunc("/api/start", handleStart)
 
@@ -346,7 +339,7 @@ func buildMainMux() *http.ServeMux {
 	mux.HandleFunc("/style.css", serveCSS)
 
 	mux.HandleFunc("/api/info", hostOnly(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]interface{}{
+		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"url":          baseURL,
 			"guest":        guestURL,
 			"port":         cfg.Port,
@@ -358,7 +351,6 @@ func buildMainMux() *http.ServeMux {
 	}))
 
 	mux.HandleFunc("/api/qr", hostOnly(serveQR))
-	mux.HandleFunc("/qr.png", hostOnly(serveQR))
 
 	// Modo propagación: el invitado puede llevarse la app o un payload.
 	mux.HandleFunc("/api/meta", serveMeta) // público: SO del Host
@@ -368,7 +360,7 @@ func buildMainMux() *http.ServeMux {
 
 	mux.HandleFunc("/api/devices", hostOnly(func(w http.ResponseWriter, r *http.Request) {
 		devs := listDevices()
-		writeJSON(w, map[string]interface{}{
+		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"devices": devs,
 			"count":   len(devs),
 			"max":     cfg.MaxDevices,
@@ -395,7 +387,7 @@ func buildMainMux() *http.ServeMux {
 
 	// Solicitudes de archivos pendientes de aprobación.
 	mux.HandleFunc("/api/pending", hostOnly(func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]interface{}{"pending": listPending()})
+		writeJSON(w, http.StatusOK, map[string]interface{}{"pending": listPending()})
 	}))
 
 	mux.HandleFunc("/api/decision", hostOnly(func(w http.ResponseWriter, r *http.Request) {
@@ -419,7 +411,7 @@ func buildMainMux() *http.ServeMux {
 		}
 		r.ParseForm()
 		aceptados, rechazados := decideAllPending(formBool(r.FormValue("accept")))
-		writeJSON(w, map[string]int{"accepted": aceptados, "rejected": rechazados})
+		writeJSON(w, http.StatusOK, map[string]int{"accepted": aceptados, "rejected": rechazados})
 	}))
 
 	mux.HandleFunc("/api/host/ping", hostOnly(handleHostPing))
@@ -472,7 +464,6 @@ func buildMainMux() *http.ServeMux {
 	})
 
 	mux.Handle("/api/files", guestOnly(http.HandlerFunc(handleListShared)))
-	mux.HandleFunc("/api/received", hostOnly(listFiles(receivedDir)))
 	mux.Handle("/download/", guestOnly(http.HandlerFunc(handleDownloadShared)))
 	mux.Handle("/api/upload", guestOnly(http.HandlerFunc(handleUpload)))
 	mux.Handle("/api/upload/status", guestOnly(http.HandlerFunc(handleUploadStatus)))
@@ -521,8 +512,9 @@ func writeHTML(w http.ResponseWriter, content []byte) {
 	w.Write(content)
 }
 
-func writeJSON(w http.ResponseWriter, v interface{}) {
-	w.Header().Set("Content-Type", "application/json")
+func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
 
@@ -559,23 +551,6 @@ func serveQR(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(pngBytes)
-}
-
-func listFiles(dir string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		files := []string{}
-		for _, e := range entries {
-			if !e.IsDir() {
-				files = append(files, e.Name())
-			}
-		}
-		writeJSON(w, files)
-	}
 }
 
 // createUniqueFile reserva un nombre libre en dir y devuelve el archivo ya creado.

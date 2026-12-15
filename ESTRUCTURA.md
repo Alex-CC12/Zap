@@ -15,9 +15,10 @@ dependencias fuera de la librería estándar de Go.
 ## Árbol de archivos
 
 ```text
-Zap/
+Zap/                        # Proyecto (si el .exe corre desde aquí, también es la raíz de datos)
 ├─ go.mod                  # Módulo Go
 ├─ main.go                 # Entrada, ciclo de vida, rutas y handlers HTTP
+├─ paths.go                # Raíz de runtime (Zap/) y rutas derivadas
 ├─ config.go               # Configuración persistida (config.json)
 ├─ state.go                # Sesión, dispositivos, cookies, auth y cupo
 ├─ pending.go              # Aprobación de subidas (staging + timeout)
@@ -25,7 +26,7 @@ Zap/
 ├─ hostwatch.go            # Vigila el panel del Host y apaga al cerrarlo
 ├─ picker_windows.go       # Selector nativo de archivos en Windows
 ├─ picker_other.go         # Selector nativo en macOS/Linux (best-effort)
-├─ propagate.go            # Binario propio y payloads de ./payloads
+├─ propagate.go            # Binario propio y payloads de Zap/payloads
 ├─ qr.go                   # Generador QR PNG en Go puro
 ├─ index.html              # UI invitado: bajar/subir y propagación
 ├─ host.html               # Panel Host: QR, compartir, dispositivos, pendientes
@@ -35,23 +36,38 @@ Zap/
 ├─ README.md               # Uso, build y endpoints
 ├─ ESTRUCTURA.md           # Este documento
 ├─ *_test.go               # Tests unitarios e integración HTTP
-├─ Share/                  # Carpeta de archivos candidatos a compartir
-├─ Received/               # Archivos aceptados/recibidos
-├─ Pending/                # Staging temporal de subidas pendientes
-├─ payloads/               # Binarios/paquetes para descargar por invitados
-├─ config.json             # Configuración guardada (runtime)
-├─ shared.json             # Archivos compartidos elegidos (runtime)
-├─ zap.log                 # Log local (runtime)
 └─ servidor.exe            # Binario compilado (artefacto)
 ```
+
+En runtime todos los datos viven en una única carpeta `Zap/` junto al
+ejecutable (o en la misma carpeta si el ejecutable ya está dentro de una carpeta
+llamada `Zap`):
+
+```text
+Descargas/                 # o cualquier carpeta que contenga el .exe
+├─ servidor.exe
+└─ Zap/                    # Raíz única de datos
+   ├─ Share/               # Archivos candidatos a compartir
+   ├─ Received/            # Archivos aceptados/recibidos
+   ├─ Pending/             # Staging temporal de subidas pendientes
+   ├─ payloads/            # Binarios/paquetes para descargar por invitados
+   ├─ config.json          # Configuración guardada
+   ├─ shared.json          # Archivos compartidos elegidos
+   └─ zap.log              # Log local
+```
+
 
 ## Backend (Go)
 
 ### `main.go`
 
 - Embebe `index.html`, `host.html`, `setup.html`, `login.html` y `style.css`.
-- Inicializa `zap.log` y crea las carpetas de runtime (`Share`, `Received`,
-  `Pending`, `payloads`).
+- `paths.go` resuelve la raíz única de datos con `os.Executable()`:
+  - si la carpeta del ejecutable ya se llama `Zap` (sin importar mayúsculas), se
+    usa esa misma para no anidar `Zap/Zap/`;
+  - si no, usa `Zap/` junto al ejecutable.
+- Inicializa `zap.log` en la raíz de runtime y crea las carpetas `Share`,
+  `Received`, `Pending` y `payloads` dentro de ella.
 - Carga la configuración guardada, pero **no abre la LAN** hasta que el usuario
   confirma en `/setup`.
 - Carga `shared.json` (o lo reconstruye desde `Share/` la primera vez).
@@ -74,7 +90,7 @@ Zap/
 ### `config.go`
 
 - `Config`: `port`, `max_devices`, `key`, `auto_accept`, `ip`.
-- Carga/guarda `config.json` junto al ejecutable; valida rangos y defaults.
+- Carga/guarda `config.json` en la raíz de runtime; valida rangos y defaults.
 
 ### `state.go`
 
@@ -140,7 +156,7 @@ Zap/
 - `GET /api/meta`: `runtime.GOOS` del Host (público).
 - `GET /api/propagate`: sirve el binario en ejecución (`os.Executable()`).
 - `GET /api/payloads` y `GET /api/payloads/{archivo}`: lista/descarga de
-  `./payloads`, saneando el nombre con `filepath.Base`.
+  `Zap/payloads`, saneando el nombre con `filepath.Base`.
 
 ### `qr.go`
 
@@ -152,11 +168,13 @@ Zap/
 - `setup.html`: PIN opcional (con «Generar PIN»), máximo de dispositivos,
   auto-aceptar, puerto e IP avanzados. Envía `POST /api/start`.
 - `host.html`: panel localhost.
-  - QR y URL de invitado; estado de clave y modo.
+  - QR y URL de invitado; estado de clave y modo. Tarjeta Conexión plegable.
   - **Archivos compartidos**: lista actual, candidatos de `Share/` con
     Compartir/Ocultar y botón para agregar archivos externos.
-  - Solicitudes pendientes (aceptar/rechazar/todas).
-  - Dispositivos conectados (confiar/quitar confianza).
+  - Solicitudes pendientes (aceptar/rechazar/todas) y dispositivos conectados
+    (confiar/quitar confianza), juntos en un panel ocultable; en móvil/TV es un
+    cajón inferior y arranca cerrado.
+  - En escritorio el panel arranca abierto y se puede ocultar con un botón.
   - Abrir `Share/`/`Received/` y «Dejar de Compartir».
   - Latidos cada 10 s; al cerrar la pestaña avisa con `sendBeacon`.
   - Polling cada 2–5 s y actualización al recuperar foco.
@@ -164,15 +182,16 @@ Zap/
   - Lista de archivos compartidos y descarga por ID.
   - Subida secuencial, una request por archivo, con progreso y polling de
     aprobación (`202` + `/api/upload/status`).
-  - Tarjeta de propagación: todos los payloads del Host y, si coincide el SO,
-    descarga del binario en ejecución.
+  - Tarjeta de propagación plegable: todos los payloads del Host y, si coincide
+    el SO, descarga del binario en ejecución.
 - `login.html`: ingreso de PIN cuando la sesión no está autorizada.
 - `style.css`: estilos comunes.
 
 ## Flujo de ejecución
 
-1. `main()` inicia el log, crea carpetas, carga `config.json` y `shared.json`,
-   inicializa la sesión y levanta **solo** `127.0.0.1:8080`.
+1. `main()` crea la raíz de runtime, inicia el log, prepara las carpetas, carga
+   `config.json` y `shared.json`, inicializa la sesión y levanta **solo**
+   `127.0.0.1:8080`.
 2. Abre el navegador en `/setup`.
 3. El Host confirma (`POST /api/start`): guarda `config.json`, actualiza URLs,
    cierra el setup y levanta el servidor LAN en `0.0.0.0:<puerto>`.
@@ -220,11 +239,11 @@ Zap/
 | `GET /api/upload/status?id=` | Invitado (PIN/cupo) | Estado de aprobación |
 | `GET /api/meta` | Público | SO del Host |
 | `GET /api/propagate` | Invitado (PIN/cupo) | Descarga el binario en ejecución |
-| `GET /api/payloads` | Invitado (PIN/cupo) | Lista de `./payloads` |
+| `GET /api/payloads` | Invitado (PIN/cupo) | Lista de `Zap/payloads` |
 | `GET /api/payloads/{archivo}` | Invitado (PIN/cupo) | Descarga un payload |
 | `GET /host` | Solo localhost | Panel del Host |
 | `GET /api/info` | Solo localhost | URL, puerto, PIN y modo |
-| `GET /api/qr` (`/qr.png`) | Solo localhost | QR del invitado |
+| `GET /api/qr` | Solo localhost | QR del invitado |
 | `GET /api/devices` | Solo localhost | Dispositivos activos y confianza |
 | `POST /api/trust` | Solo localhost | Marca/desmarca confiable |
 | `GET /api/pending` | Solo localhost | Solicitudes pendientes |
@@ -235,20 +254,22 @@ Zap/
 | `POST /api/share/remove` | Solo localhost | Quita un ítem de la lista |
 | `POST /api/share/pick` | Solo localhost | Selector nativo de archivos |
 | `POST /api/open?dir=share\|received` | Solo localhost | Abre una carpeta en la PC |
-| `GET /api/received` | Solo localhost | Lista de `Received/` |
 | `POST /api/stop` | Solo localhost | Deja de compartir |
 | `POST /api/host/ping` | Solo localhost | Latido de una pestaña del panel (`id`) |
 | `POST /api/host/close` | Solo localhost | Avisa el cierre de una pestaña (`id`) |
 
 ## Directorios y datos de runtime
 
-- `Share/`: archivos candidatos; el Host elige cuáles se comparten.
-- `Received/`: destino de archivos aceptados.
-- `Pending/`: staging temporal; se limpia al iniciar/reiniciar sesión.
-- `payloads/`: archivos ofrecidos en la tarjeta de propagación.
-- `config.json`: preferencias del Host.
-- `shared.json`: selección de archivos compartidos y rutas externas.
-- `zap.log`: eventos, decisiones y errores.
+Todos cuelgan de la raíz única `Zap/` resuelta por `paths.go` (la misma carpeta
+del ejecutable si ya se llama `Zap`):
+
+- `Zap/Share/`: archivos candidatos; el Host elige cuáles se comparten.
+- `Zap/Received/`: destino de archivos aceptados.
+- `Zap/Pending/`: staging temporal; se limpia al iniciar/reiniciar sesión.
+- `Zap/payloads/`: archivos ofrecidos en la tarjeta de propagación.
+- `Zap/config.json`: preferencias del Host.
+- `Zap/shared.json`: selección de archivos compartidos y rutas externas.
+- `Zap/zap.log`: eventos, decisiones y errores.
 
 ## Seguridad y diseño
 

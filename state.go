@@ -244,9 +244,3 @@ func listDevices() []deviceView {
 	})
 	return result
 }
-
-func deviceCount() int {
-	deviceMu.Lock()
-	defer deviceMu.Unlock()
-	return pruneDevicesLocked()
-}

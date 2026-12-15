@@ -188,11 +188,9 @@ func handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Solicitud no encontrada", http.StatusNotFound)
 		return
 	}
-	writeJSON(w, map[string]string{"status": status, "saved": saved})
+	writeJSON(w, http.StatusOK, map[string]string{"status": status, "saved": saved})
 }
 
 func writePendingAccepted(w http.ResponseWriter, id string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	fmt.Fprintf(w, "{\"id\":%q,\"status\":\"pending\"}\n", id)
+	writeJSON(w, http.StatusAccepted, map[string]string{"id": id, "status": "pending"})
 }

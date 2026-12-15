@@ -9,15 +9,13 @@ import (
 	"strings"
 )
 
-var payloadsDir = "./payloads"
-
 func ensurePayloadsDir() {
 	os.MkdirAll(payloadsDir, os.ModePerm)
 }
 
 // serveMeta expone el SO del Host al invitado (/api/info es solo localhost).
 func serveMeta(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]string{"goos": runtime.GOOS})
+	writeJSON(w, http.StatusOK, map[string]string{"goos": runtime.GOOS})
 }
 
 // servePropagate sirve el mismo binario que está corriendo.
@@ -47,7 +45,7 @@ func listPayloads(w http.ResponseWriter, r *http.Request) {
 			files = append(files, e.Name())
 		}
 	}
-	writeJSON(w, files)
+	writeJSON(w, http.StatusOK, files)
 }
 
 func servePayload(w http.ResponseWriter, r *http.Request) {

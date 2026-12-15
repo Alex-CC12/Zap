@@ -9,10 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"syscall"
-	"time"
 )
-
-const pickerTimeout = 10 * time.Minute
 
 // pickFiles abre el selector nativo de Windows en la PC del Host. Escribe las
 // rutas elegidas en un archivo temporal UTF-8 para no depender de la consola
