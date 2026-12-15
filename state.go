@@ -51,6 +51,7 @@ func initSession() {
 		delete(trusted, id)
 	}
 	deviceMu.Unlock()
+	setShareEnabled(false)
 	clearPending()
 }
 

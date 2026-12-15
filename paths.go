@@ -46,5 +46,4 @@ var (
 	shareDir    = appPath("Share")
 	receivedDir = appPath("Received")
 	pendingDir  = appPath("Pending")
-	payloadsDir = appPath("payloads")
 )

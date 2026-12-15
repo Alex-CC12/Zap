@@ -4,21 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
-
-func usarPayloadsTemporales(t *testing.T) string {
-	t.Helper()
-	dir := filepath.Join(t.TempDir(), "payloads")
-	anterior := payloadsDir
-	payloadsDir = dir
-	t.Cleanup(func() { payloadsDir = anterior })
-	ensurePayloadsDir()
-	return dir
-}
 
 func TestServeMeta(t *testing.T) {
 	rec := httptest.NewRecorder()
@@ -35,20 +24,21 @@ func TestServeMeta(t *testing.T) {
 	}
 }
 
-func TestListPayloadsVacio(t *testing.T) {
-	usarPayloadsTemporales(t)
+func TestServePropagate(t *testing.T) {
 	rec := httptest.NewRecorder()
-	listPayloads(rec, httptest.NewRequest("GET", "/api/payloads", nil))
-	if strings.TrimSpace(rec.Body.String()) != "[]" {
-		t.Errorf("se esperaba [], se obtuvo %q", rec.Body.String())
+	servePropagate(rec, httptest.NewRequest("GET", "/api/propagate", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("estado inesperado: %d", rec.Code)
 	}
-}
-
-func TestServePayloadRechazaTraversal(t *testing.T) {
-	usarPayloadsTemporales(t)
-	rec := httptest.NewRecorder()
-	servePayload(rec, httptest.NewRequest("GET", "/api/payloads/..", nil))
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("se esperaba 400, se obtuvo %d", rec.Code)
+	if rec.Body.Len() == 0 {
+		t.Error("el binario servido no debería estar vacío")
+	}
+	esperado := "zap-" + runtime.GOOS
+	if runtime.GOOS == "windows" {
+		esperado += ".exe"
+	}
+	cd := rec.Header().Get("Content-Disposition")
+	if !strings.Contains(cd, `attachment; filename="`+esperado+`"`) {
+		t.Errorf("Content-Disposition inesperado: %q", cd)
 	}
 }

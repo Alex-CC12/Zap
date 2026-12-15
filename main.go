@@ -96,7 +96,6 @@ func main() {
 	os.MkdirAll(shareDir, os.ModePerm)
 	os.MkdirAll(receivedDir, os.ModePerm)
 	os.MkdirAll(pendingDir, os.ModePerm)
-	ensurePayloadsDir()
 	loadShared()
 
 	// La configuración guardada no se aplica hasta que el usuario confirme en /setup.
@@ -289,7 +288,6 @@ func handleStart(w http.ResponseWriter, r *http.Request) {
 	cfg = next
 	initSession()
 	updateURLs()
-	ensurePayloadsDir()
 	cancelIdleExit()
 	logf("[INICIO] ip=%s puerto=%d max_devices=%d clave=%t auto_accept=%t", currentIP, port, maxDevices, cfg.Key != "", cfg.AutoAccept)
 
@@ -355,8 +353,6 @@ func buildMainMux() *http.ServeMux {
 	// Modo propagación: el invitado puede llevarse la app o un payload.
 	mux.HandleFunc("/api/meta", serveMeta) // público: SO del Host
 	mux.Handle("/api/propagate", guestOnly(http.HandlerFunc(servePropagate)))
-	mux.Handle("/api/payloads", guestOnly(http.HandlerFunc(listPayloads)))
-	mux.Handle("/api/payloads/", guestOnly(http.HandlerFunc(servePayload)))
 
 	mux.HandleFunc("/api/devices", hostOnly(func(w http.ResponseWriter, r *http.Request) {
 		devs := listDevices()
@@ -420,6 +416,7 @@ func buildMainMux() *http.ServeMux {
 
 	// Selección de archivos que el Host comparte con los invitados.
 	mux.HandleFunc("/api/share", hostOnly(handleShareList))
+	mux.HandleFunc("/api/share/enabled", hostOnly(handleShareEnabled))
 	mux.HandleFunc("/api/share/toggle", hostOnly(handleShareToggle))
 	mux.HandleFunc("/api/share/remove", hostOnly(handleShareRemove))
 	mux.HandleFunc("/api/share/pick", hostOnly(handleSharePick))

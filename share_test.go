@@ -19,6 +19,7 @@ func prepararShareTest(t *testing.T) string {
 
 	sharedMu.Lock()
 	sharedItems = nil
+	shareEnabled = false
 	sharedLoaded = false
 	sharedMu.Unlock()
 
@@ -27,6 +28,7 @@ func prepararShareTest(t *testing.T) string {
 		sharedFileOverride = ""
 		sharedMu.Lock()
 		sharedItems = nil
+		shareEnabled = false
 		sharedLoaded = false
 		sharedMu.Unlock()
 	})
@@ -47,7 +49,11 @@ func TestListaYDescargaCompartida(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	loadShared() // primera vez: importa lo que ya hay en Share
+	loadShared() // sin selección previa: no importa automáticamente Share/
+	setShareEnabled(true)
+	if err := selectShareFile("hola.txt", true); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := httptest.NewRecorder()
 	handleListShared(rec, httptest.NewRequest("GET", "/api/files", nil))
@@ -81,6 +87,13 @@ func TestSoloSeleccionadosVisibles(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "dos.txt"), []byte("2"), 0644)
 
 	loadShared()
+	setShareEnabled(true)
+	if err := selectShareFile("uno.txt", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := selectShareFile("dos.txt", true); err != nil {
+		t.Fatal(err)
+	}
 	if err := selectShareFile("uno.txt", false); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +132,7 @@ func TestExternoSeSirveYSeQuita(t *testing.T) {
 	if err != nil || !added {
 		t.Fatalf("no se agregó: added=%t err=%v", added, err)
 	}
+	setShareEnabled(true)
 
 	rec := httptest.NewRecorder()
 	handleDownloadShared(rec, httptest.NewRequest("GET", "/download/"+item.ID, nil))
@@ -161,6 +175,7 @@ func TestExternoNombreUnico(t *testing.T) {
 
 func TestDescargaRechazaIDNoCompartido(t *testing.T) {
 	prepararShareTest(t)
+	setShareEnabled(true)
 	for _, ruta := range []string{"/download/", "/download/abcdef", "/download/a/b", "/download/../config.json"} {
 		rec := httptest.NewRecorder()
 		handleDownloadShared(rec, httptest.NewRequest("GET", ruta, nil))
@@ -174,6 +189,9 @@ func TestPersistenciaSeleccion(t *testing.T) {
 	dir := prepararShareTest(t)
 	os.WriteFile(filepath.Join(dir, "persistente.txt"), []byte("x"), 0644)
 	loadShared()
+	if err := selectShareFile("persistente.txt", true); err != nil {
+		t.Fatal(err)
+	}
 
 	extDir := t.TempDir()
 	ext := filepath.Join(extDir, "externo.txt")
@@ -256,15 +274,25 @@ func TestPickerDentroDeShareNoDuplica(t *testing.T) {
 	pickFilesFunc = func() ([]string, error) { return []string{path}, nil }
 	t.Cleanup(func() { pickFilesFunc = viejo })
 
+	var res struct {
+		Added   []sharedView `json:"added"`
+		Skipped []string     `json:"skipped"`
+	}
 	rec := httptest.NewRecorder()
 	handleSharePick(rec, httptest.NewRequest("POST", "/api/share/pick", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("estado inesperado: %d", rec.Code)
 	}
-	var res struct {
+	json.Unmarshal(rec.Body.Bytes(), &res)
+	if len(res.Added) != 1 || res.Added[0].Source != shareSourceFolder {
+		t.Errorf("el archivo interno debía agregarse como Share/: %+v", res)
+	}
+	res = struct {
 		Added   []sharedView `json:"added"`
 		Skipped []string     `json:"skipped"`
-	}
+	}{}
+	rec = httptest.NewRecorder()
+	handleSharePick(rec, httptest.NewRequest("POST", "/api/share/pick", nil))
 	json.Unmarshal(rec.Body.Bytes(), &res)
 	if len(res.Added) != 0 || len(res.Skipped) != 1 {
 		t.Errorf("no debía duplicarse: %+v", res)
@@ -281,6 +309,10 @@ func TestDescargaNombreUnicode(t *testing.T) {
 		t.Fatal(err)
 	}
 	loadShared()
+	if err := selectShareFile(nombre, true); err != nil {
+		t.Fatal(err)
+	}
+	setShareEnabled(true)
 	items := itemsSnapshot()
 	if len(items) != 1 {
 		t.Fatalf("items inesperados: %+v", items)
@@ -302,6 +334,10 @@ func TestArchivoDesaparecidoNoSeLista(t *testing.T) {
 	ruta := filepath.Join(dir, "efimero.txt")
 	os.WriteFile(ruta, []byte("x"), 0644)
 	loadShared()
+	if err := selectShareFile("efimero.txt", true); err != nil {
+		t.Fatal(err)
+	}
+	setShareEnabled(true)
 	os.Remove(ruta)
 
 	rec := httptest.NewRecorder()
@@ -321,5 +357,101 @@ func TestArchivoDesaparecidoNoSeLista(t *testing.T) {
 	json.Unmarshal(rec.Body.Bytes(), &data)
 	if len(data.Items) != 1 || data.Items[0].Exists {
 		t.Errorf("se esperaba un item marcado como inexistente: %+v", data.Items)
+	}
+}
+
+func TestCompartirDesactivadoPorDefecto(t *testing.T) {
+	dir := prepararShareTest(t)
+	if err := os.WriteFile(filepath.Join(dir, "auto.txt"), []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	loadShared()
+	if items := itemsSnapshot(); len(items) != 0 {
+		t.Fatalf("no se debía importar Share/ automáticamente: %+v", items)
+	}
+	if err := selectShareFile("auto.txt", true); err != nil {
+		t.Fatal(err)
+	}
+	items := itemsSnapshot()
+	if len(items) != 1 {
+		t.Fatalf("items inesperados: %+v", items)
+	}
+
+	// Desactivado: no se lista ni se descarga aunque haya archivos seleccionados.
+	rec := httptest.NewRecorder()
+	handleListShared(rec, httptest.NewRequest("GET", "/api/files", nil))
+	var files []guestFile
+	json.Unmarshal(rec.Body.Bytes(), &files)
+	if len(files) != 0 {
+		t.Fatalf("desactivado no debía listar: %+v", files)
+	}
+	rec = httptest.NewRecorder()
+	handleDownloadShared(rec, httptest.NewRequest("GET", "/download/"+items[0].ID, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("desactivado no debía descargar: %d", rec.Code)
+	}
+
+	activar := func(v string) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/share/enabled", strings.NewReader("enabled="+v))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r := httptest.NewRecorder()
+		handleShareEnabled(r, req)
+		if r.Code != http.StatusOK {
+			t.Fatalf("cambiar enabled: %d", r.Code)
+		}
+	}
+
+	activar("1")
+	rec = httptest.NewRecorder()
+	handleListShared(rec, httptest.NewRequest("GET", "/api/files", nil))
+	json.Unmarshal(rec.Body.Bytes(), &files)
+	if len(files) != 1 || files[0].Name != "auto.txt" {
+		t.Fatalf("activado debía listar: %+v", files)
+	}
+	rec = httptest.NewRecorder()
+	handleDownloadShared(rec, httptest.NewRequest("GET", "/download/"+items[0].ID, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activado debía descargar: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	handleShareList(rec, httptest.NewRequest("GET", "/api/share", nil))
+	var data struct {
+		Enabled bool         `json:"enabled"`
+		Items   []sharedView `json:"items"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &data)
+	if !data.Enabled || len(data.Items) != 1 {
+		t.Fatalf("share list inesperada: %+v", data)
+	}
+
+	activar("0")
+	rec = httptest.NewRecorder()
+	handleListShared(rec, httptest.NewRequest("GET", "/api/files", nil))
+	files = nil
+	json.Unmarshal(rec.Body.Bytes(), &files)
+	if len(files) != 0 {
+		t.Fatalf("al desactivar no debía listar: %+v", files)
+	}
+	rec = httptest.NewRecorder()
+	handleDownloadShared(rec, httptest.NewRequest("GET", "/download/"+items[0].ID, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("al desactivar no debía descargar: %d", rec.Code)
+	}
+
+	// Un reinicio de sesión vuelve a dejar la compartición desactivada.
+	if err := selectShareFile("auto.txt", true); err != nil {
+		t.Fatal(err)
+	}
+	activar("1")
+	viejoPending := pendingDir
+	pendingDir = filepath.Join(t.TempDir(), "Pending")
+	t.Cleanup(func() { pendingDir = viejoPending })
+	initSession()
+	sharedMu.Lock()
+	habilitado := shareEnabled
+	sharedMu.Unlock()
+	if habilitado {
+		t.Fatal("initSession debía desactivar la compartición")
 	}
 }

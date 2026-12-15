@@ -52,6 +52,7 @@ type guestFile struct {
 var (
 	sharedMu           sync.Mutex
 	sharedItems        []SharedItem
+	shareEnabled       bool
 	sharedLoaded       bool
 	sharedFileOverride string
 	pickerMu           sync.Mutex
@@ -71,8 +72,8 @@ func loadShared() {
 	loadSharedLocked()
 }
 
-// loadSharedLocked carga shared.json. Si no existe o está corrupto, importa
-// una sola vez los archivos que ya había en Share/ para no romper el uso previo.
+// loadSharedLocked carga shared.json. Si no existe o está corrupto, arranca
+// sin archivos compartidos: nada se comparte por defecto.
 func loadSharedLocked() {
 	if sharedLoaded {
 		return
@@ -85,25 +86,15 @@ func loadSharedLocked() {
 			sharedItems = normalizeSharedItems(items)
 			return
 		}
-		logf("shared.json inválido: se reconstruye la lista desde Share/")
-	}
-
-	files, err := shareFolderFiles()
-	if err != nil {
-		return
+		logf("shared.json inválido: se inicia sin archivos compartidos")
 	}
 	sharedItems = nil
-	for _, name := range files {
-		sharedItems = append(sharedItems, SharedItem{
-			ID:     newSharedIDLocked(),
-			Name:   name,
-			File:   name,
-			Source: shareSourceFolder,
-		})
-	}
-	if len(sharedItems) > 0 {
-		saveSharedLocked()
-	}
+}
+
+func setShareEnabled(enabled bool) {
+	sharedMu.Lock()
+	shareEnabled = enabled
+	sharedMu.Unlock()
 }
 
 func normalizeSharedItems(items []SharedItem) []SharedItem {
@@ -388,14 +379,30 @@ func handleShareList(w http.ResponseWriter, r *http.Request) {
 		}
 		candidates = append(candidates, c)
 	}
-	folder, _ := filepath.Abs(shareDir)
+	enabled := shareEnabled
 	sharedMu.Unlock()
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"items":      items,
 		"candidates": candidates,
-		"folder":     folder,
+		"enabled":    enabled,
 	})
+}
+
+func handleShareEnabled(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	r.ParseForm()
+	enabled := formBool(r.FormValue("enabled"))
+	setShareEnabled(enabled)
+	if enabled {
+		logf("[COMPARTIR] compartición de archivos activada")
+	} else {
+		logf("[COMPARTIR] compartición de archivos desactivada")
+	}
+	w.Write([]byte("OK"))
 }
 
 func handleShareToggle(w http.ResponseWriter, r *http.Request) {
@@ -495,11 +502,13 @@ func handleListShared(w http.ResponseWriter, r *http.Request) {
 	sharedMu.Lock()
 	loadSharedLocked()
 	files := []guestFile{}
-	for _, it := range sharedItems {
-		if _, err := os.Stat(resolveSharedPath(it)); err != nil {
-			continue
+	if shareEnabled {
+		for _, it := range sharedItems {
+			if _, err := os.Stat(resolveSharedPath(it)); err != nil {
+				continue
+			}
+			files = append(files, guestFile{ID: it.ID, Name: it.Name})
 		}
-		files = append(files, guestFile{ID: it.ID, Name: it.Name})
 	}
 	sharedMu.Unlock()
 	writeJSON(w, http.StatusOK, files)
@@ -516,11 +525,13 @@ func handleDownloadShared(w http.ResponseWriter, r *http.Request) {
 	loadSharedLocked()
 	var item SharedItem
 	found := false
-	for _, it := range sharedItems {
-		if it.ID == id {
-			item = it
-			found = true
-			break
+	if shareEnabled {
+		for _, it := range sharedItems {
+			if it.ID == id {
+				item = it
+				found = true
+				break
+			}
 		}
 	}
 	sharedMu.Unlock()

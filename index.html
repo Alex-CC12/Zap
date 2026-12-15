@@ -1,6 +1,9 @@
-<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Zap · Transferencia Local</title><link rel="stylesheet" href="/style.css"></head><body><div class="page"><div class="card card-hero"><div class="brand"><span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span><div class="brand-text"><h1>Zap</h1><p class="sub">Transferencia local · sin internet</p></div></div><p class="hint">Bajá o subí archivos.</p></div><div class="tabs"><button class="tab active" id="tabGet" onclick="switchTab('get')">Bajar del Host</button><button class="tab" id="tabSend" onclick="switchTab('send')">Subir al Host</button></div><div class="card panel active" id="panelGet"><h2>Archivos</h2><ul id="fileList"><li>Cargando...</li></ul></div><div class="card panel" id="panelSend"><h2>Subir a la PC</h2><label class="dropzone" for="fileInput"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.3 8.5 4.5 4.5 0 0 0 6.5 19h11z"/><path d="M12 12v6"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg><span class="dz-title">Elegí archivos</span><input type="file" id="fileInput" multiple onchange="showFileName()"></label><p class="hint" id="fileName">Sin archivo</p><button class="primary" id="uploadBtn" onclick="uploadFile()">Subir archivos</button><progress id="progressBar" value="0" max="100"></progress><p id="status" class="hint"></p></div><div class="card" id="propagateCard" style="display:none"><details open><summary class="card-sum">Compartir</summary><p class="hint">Del Host:</p><ul id="payloadList"></ul><button class="primary" id="propagateBtn" style="display:none" onclick="window.location.href='/api/propagate'">Descargar Zap aquí</button></details></div></div>
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Zap · Transferencia Local</title><link rel="stylesheet" href="/style.css"></head><body><div class="page"><div class="card card-hero"><div class="brand"><span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span><div class="brand-text"><h1>Zap</h1><p class="sub">Transferencia local · sin internet</p></div></div><p class="hint">Bajá o subí archivos.</p></div><div class="tabs"><button class="tab active" id="tabGet" onclick="switchTab('get')">Bajar del Host</button><button class="tab" id="tabSend" onclick="switchTab('send')">Subir al Host</button></div><div class="card panel active" id="panelGet"><h2>Archivos</h2><ul id="fileList"><li>Cargando...</li></ul></div><div class="card panel" id="panelSend"><h2>Subir a la PC</h2><label class="dropzone" for="fileInput"><svg width="34" height="34" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.3 8.5 4.5 4.5 0 0 0 6.5 19h11z"/><path d="M12 12v6"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg><span class="dz-title">Elegí archivos</span><input type="file" id="fileInput" multiple onchange="showFileName()"></label><p class="hint" id="fileName">Sin archivo</p><button class="primary" id="uploadBtn" onclick="uploadFile()">Subir archivos</button><progress id="progressBar" value="0" max="100"></progress><p id="status" class="hint"></p></div><div class="card" id="propagateCard" style="display:none"><details open><summary class="card-sum">Compartir</summary><p class="hint" id="propHint"></p><button class="primary" id="propagateBtn" style="display:none" onclick="window.location.href='/api/propagate'">Descargar para este equipo (Vía red local / Sin internet)</button><a class="small second" id="releaseLink" style="display:none" rel="noopener"></a></details></div></div>
 
 <script>
+    // Repositorio oficial de GitHub: editar aquí si cambia la ubicación del repositorio.
+    var GITHUB_REPO = "https://github.com/Alex-CC12/Zap/releases";
+    var RELEASE_ASSETS = { windows: "zap-windows.exe", linux: "zap-linux", darwin: "zap-darwin" };
     var lastFilesJson = "";
 
     function switchTab(which) {
@@ -168,63 +171,50 @@
       return "otro";
     }
 
-    function cargarPropagacion() {
-      var meta = null;
-      var payloads = [];
-      var metaListo = false;
-      var payloadsListo = false;
-      var deEscritorio = { windows: true, linux: true, darwin: true };
+    function mostrarPropagacion(meta) {
+      var so = detectarSO();
+      var asset = RELEASE_ASSETS[so];
+      var mismoSO = !!(meta && meta.goos === so && asset);
+      var localBtn = document.getElementById("propagateBtn");
+      var releaseLink = document.getElementById("releaseLink");
+      var hint = document.getElementById("propHint");
 
-      function evaluar() {
-        if (!metaListo || !payloadsListo) return;
+      localBtn.style.display = mismoSO ? "block" : "none";
+      releaseLink.setAttribute("rel", "noopener");
+      releaseLink.removeAttribute("target");
 
-        var lista = document.getElementById("payloadList");
-        lista.innerHTML = "";
-        for (var i = 0; i < payloads.length; i++) {
-          var nombre = payloads[i];
-          var li = document.createElement("li");
-          var span = document.createElement("span");
-          span.textContent = nombre;
-          var enlace = document.createElement("a");
-          enlace.href = "/api/payloads/" + encodeURIComponent(nombre);
-          enlace.setAttribute("download", nombre);
-          enlace.textContent = "Descargar";
-          li.appendChild(span);
-          li.appendChild(enlace);
-          lista.appendChild(li);
-        }
-
-        var so = detectarSO();
-        var mismoSO = !!(meta && meta.goos === so && deEscritorio[so]);
-        document.getElementById("propagateBtn").style.display = mismoSO ? "block" : "none";
-
-        if (!mismoSO && payloads.length === 0) return; // nada que ofrecer
-        document.getElementById("propagateCard").style.display = "block";
+      if (mismoSO) {
+        releaseLink.href = GITHUB_REPO + "/latest/download/" + asset;
+        releaseLink.textContent = "Descargar desde GitHub";
+        hint.textContent = "Tu equipo usa el mismo sistema que el Host: descarga directa por la red local, sin internet.";
+      } else if (asset) {
+        releaseLink.href = GITHUB_REPO + "/latest/download/" + asset;
+        releaseLink.textContent = "Descargar para " +
+          (so === "windows" ? "Windows" : so === "darwin" ? "macOS" : "Linux") + " desde GitHub";
+        hint.textContent = "Tu sistema es distinto al del Host: descarga directa del binario oficial desde GitHub.";
+      } else {
+        releaseLink.href = GITHUB_REPO + "/latest";
+        releaseLink.textContent = "Ver versiones en GitHub";
+        releaseLink.setAttribute("target", "_blank");
+        hint.textContent = "Para este dispositivo no hay binario de escritorio: revisa las versiones oficiales en GitHub.";
       }
 
-      var x1 = new XMLHttpRequest();
-      x1.open("GET", "/api/meta", true);
-      x1.onload = function () {
-        if (x1.status === 200) {
-          try { meta = JSON.parse(x1.responseText); } catch (e) { meta = null; }
-        }
-        metaListo = true;
-        evaluar();
-      };
-      x1.onerror = function () { metaListo = true; evaluar(); };
-      x1.send();
+      releaseLink.style.display = "block";
+      document.getElementById("propagateCard").style.display = "block";
+    }
 
-      var x2 = new XMLHttpRequest();
-      x2.open("GET", "/api/payloads", true);
-      x2.onload = function () {
-        if (x2.status === 200) {
-          try { payloads = JSON.parse(x2.responseText) || []; } catch (e) { payloads = []; }
+    function cargarPropagacion() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/meta", true);
+      xhr.onload = function () {
+        var meta = null;
+        if (xhr.status === 200) {
+          try { meta = JSON.parse(xhr.responseText); } catch (e) { meta = null; }
         }
-        payloadsListo = true;
-        evaluar();
+        mostrarPropagacion(meta);
       };
-      x2.onerror = function () { payloadsListo = true; evaluar(); };
-      x2.send();
+      xhr.onerror = function () { mostrarPropagacion(null); };
+      xhr.send();
     }
 
     loadFiles();
