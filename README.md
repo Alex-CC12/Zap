@@ -41,12 +41,33 @@ El navegador se redirige a `http://localhost:<puerto>/host`, que muestra:
 - **Solicitudes pendientes**: quién envía, nombre, tamaño y antigüedad, con
   Aceptar / Rechazar y botones para aceptar o rechazar todas. Se actualizan cada 2 s.
 - Lista de dispositivos conectados, con opción **Confiar** / **Quitar confianza**.
+- **Archivos compartidos**: selección explícita de qué ve el invitado, desde
+  `Share/` o con el selector nativo de la PC para archivos externos.
 - Botones para abrir `Share/` y `Received/`, y archivos recibidos.
 - Botón **Dejar de Compartir**.
+- **Cierre automático**: mientras el panel está abierto envía latidos; al cerrar
+  su pestaña, Zap apaga el servidor tras 5 segundos de gracia (una recarga lo
+  cancela).
 
 En el celular o TV, el QR abre `http://IP:<puerto>/`. El invitado ve «Esperando a
 que el Host acepte…» mientras su archivo está pendiente, y continúa con el
 siguiente cuando se resuelve.
+
+### Selección de archivos compartidos
+
+- El invitado **solo** puede listar y descargar los archivos que el Host haya
+  marcado en la tarjeta **Archivos compartidos**.
+- En «Archivos en la carpeta Share» cada archivo tiene un botón
+  **Compartir/Ocultar**. Los archivos nuevos que aparezcan en `Share/` quedan
+  ocultos hasta que el Host los marque.
+- **Agregar archivo fuera de Share…** abre el selector nativo de archivos en la
+  PC del Host (Windows: diálogo de Windows; macOS/Linux: `osascript` o
+  `zenity`/`kdialog`). El archivo se agrega por **referencia**: no se copia, y si
+  después se mueve o se borra deja de ofrecerse (el Host lo ve como «no
+  encontrado»).
+- La selección se guarda en `shared.json` y sobrevive reinicios. La primera vez
+  que se ejecuta esta versión, si `shared.json` no existe, se seleccionan todos
+  los archivos que ya estaban en `Share/` para no romper el uso anterior.
 
 ### Aprobación de archivos
 
@@ -89,11 +110,17 @@ temporizador de **30 segundos**. Si no se confirma `Iniciar Servidor`, el progra
 se cierra solo; si se confirma, el temporizador se cancela. No se puede
 reconfigurar mientras se está compartiendo.
 
+También podés **cerrar la pestaña del panel del Host**: Zap detecta el cierre,
+espera 5 segundos por si fue una recarga y apaga el proceso. Si el navegador se
+cierra de golpe y no alcanza a avisar, el respaldo por latidos lo apaga al no
+recibir señales durante 2 minutos.
+
 ## Archivos generados
 
 | Archivo | Contenido |
 |---|---|
 | `config.json` | IP elegida, puerto, máximo, PIN y modo de aceptación usados |
+| `shared.json` | Archivos que el Host decidió compartir (y rutas externas) |
 | `zap.log` | Arranque, conexiones, confianza, solicitudes, decisiones, recibidos y errores |
 | `Pending/` | Archivos esperando aprobación (se limpia al iniciar/detener) |
 | `payloads/` | Binarios listos para propagar a otros sistemas |
@@ -129,11 +156,17 @@ No se muestra ninguna ventana: si algo falla, mirá `zap.log`.
 | `POST /api/decision/all` | Solo localhost | Acepta/rechaza todas las pendientes |
 | `GET /api/upload/status` | Invitado | Estado de una solicitud (`?id=`) |
 | `POST /api/stop` | Solo localhost | Deja de compartir y vuelve al setup |
+| `POST /api/host/ping` | Solo localhost | Latido del panel del Host (`id`) |
+| `POST /api/host/close` | Solo localhost | Avisa que se cerró una pestaña (`id`) |
+| `GET /api/share` | Solo localhost | Archivos compartidos y candidatos de `Share/` |
+| `POST /api/share/toggle` | Solo localhost | `{name, selected}`: comparte u oculta un archivo de `Share/` |
+| `POST /api/share/remove` | Solo localhost | `{id}`: quita un archivo de la lista (no borra el archivo) |
+| `POST /api/share/pick` | Solo localhost | Abre el selector nativo y agrega archivos externos por referencia |
 | `POST /api/open?dir=share\|received` | Solo localhost | Abre la carpeta en el Host |
 | `POST /api/login` | Público | Valida el PIN y fija cookie de sesión |
-| `GET /api/files` | Invitado | JSON de `Share/` |
+| `GET /api/files` | Invitado | JSON de archivos compartidos (`[{id,name}]`) |
 | `GET /api/received` | Solo localhost | JSON de `Received/` |
-| `GET /download/{archivo}` | Invitado | Descarga de `Share/` |
+| `GET /download/{id}` | Invitado | Descarga un archivo de la lista compartida |
 | `POST /api/upload` | Invitado | Subida a `Received/` o `Pending/` (campo `file`) |
 
 ## Notas

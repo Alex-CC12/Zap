@@ -8,44 +8,27 @@
 </head>
 <body>
 
-  <div class="card">
-    <h1>Zap · Antes de compartir</h1>
-    <p class="hint">Nada de esto sale a la Wi-Fi hasta que pulses «Iniciar Servidor».</p>
+<div class="page page-narrow">
+<div class="card card-hero">
+<div class="center-head">
+<span class="brand-icon lg"><svg width="28" height="28" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+<h1>Zap</h1><p class="sub">Configuración inicial · 100% local</p>
+</div>
+<form onsubmit="iniciar(); return false;">
+<label for="clave">Clave / PIN de acceso (vacío = libre)</label>
+<div class="row"><input type="text" id="clave" autocomplete="off"><button class="primary second" type="button" onclick="generarPin()">Generar PIN</button></div>
+<label for="maxDevices">Máximo de dispositivos</label>
+<select id="maxDevices"><option value="0">Ilimitado</option><option value="1">1</option><option value="2">2</option><option value="5" selected>5</option><option value="10">10</option><option value="20">20</option></select>
+<label class="check"><input type="checkbox" id="autoAccept">Aceptar archivos automáticamente</label>
+<p class="hint">Desactivado: el Host debe aceptar cada archivo.</p>
+<details class="advanced"><summary>Opciones avanzadas</summary><label for="puerto">Puerto del servidor</label><input type="number" id="puerto" min="1" max="65535" value="8080"><label for="ip">IP a exponer en la red</label><select id="ip"><option value="">Cargando IPs...</option></select><p class="hint" id="ipHint"></p></details>
+<button class="primary" type="submit">Iniciar Servidor</button>
+</form>
+<p id="status" class="hint center"></p>
+</div>
+</div>
 
-    <form onsubmit="iniciar(); return false;">
-      <label for="clave">Clave / PIN de acceso (vacío = libre)</label>
-      <input type="text" id="clave" autocomplete="off">
-      <button class="primary second" type="button" onclick="generarPin()">Generar PIN</button>
-
-      <label for="maxDevices">Máximo de dispositivos</label>
-      <select id="maxDevices">
-        <option value="0">Ilimitado</option>
-        <option value="1">1</option>
-        <option value="2">2</option>
-        <option value="5" selected>5</option>
-        <option value="10">10</option>
-        <option value="20">20</option>
-      </select>
-
-      <label class="check"><input type="checkbox" id="autoAccept"> Aceptar archivos automáticamente</label>
-      <p class="hint">Desactivado: el Host debe aceptar cada archivo.</p>
-
-      <details>
-        <summary>Avanzado</summary>
-        <label for="puerto">Puerto del servidor</label>
-        <input type="number" id="puerto" min="1" max="65535" value="8080">
-
-        <label for="ip">IP a exponer en la red</label>
-        <select id="ip"><option value="">Cargando IPs...</option></select>
-        <p class="hint" id="ipHint"></p>
-      </details>
-
-      <button class="primary" type="submit">Iniciar Servidor</button>
-    </form>
-    <p id="status" class="hint"></p>
-  </div>
-
-  <script>
+<script>
     function cargarIPs() {
       var xhr = new XMLHttpRequest();
       xhr.open("GET", "/api/ips", true);

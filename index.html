@@ -8,38 +8,41 @@
 </head>
 <body>
 
-  <div class="card">
-    <h1>Zap · Transferencia local</h1>
-    <p class="hint">Bajá archivos de la PC o subí archivos desde este dispositivo</p>
-  </div>
+<div class="page">
+<div class="card card-hero">
+<div class="brand">
+<span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+<div class="brand-text"><h1>Zap</h1><p class="sub">Transferencia local · sin internet</p></div>
+</div>
+<p class="hint">Bajá archivos de la PC o subí desde este dispositivo.</p>
+</div>
 
-  <div class="tabs">
-    <button class="tab active" id="tabGet" onclick="switchTab('get')">Bajar del Host</button>
-    <button class="tab" id="tabSend" onclick="switchTab('send')">Subir al Host</button>
-  </div>
+<div class="tabs"><button class="tab active" id="tabGet" onclick="switchTab('get')">Bajar del Host</button><button class="tab" id="tabSend" onclick="switchTab('send')">Subir al Host</button></div>
 
-  <div class="card panel active" id="panelGet">
-    <h2>Archivos disponibles</h2>
-    <ul id="fileList"><li>Cargando...</li></ul>
-  </div>
+<div class="card panel active" id="panelGet"><h2>Archivos disponibles</h2><ul id="fileList"><li>Cargando...</li></ul></div>
 
-  <div class="card panel" id="panelSend">
-    <h2>Enviar archivos a la PC</h2>
-    <input type="file" id="fileInput" multiple onchange="showFileName()">
-    <p class="fname" id="fileName">Ningún archivo seleccionado</p>
-    <button class="primary" id="uploadBtn" onclick="uploadFile()">Subir archivos</button>
-    <progress id="progressBar" value="0" max="100"></progress>
-    <p id="status"></p>
-  </div>
+<div class="card panel" id="panelSend">
+<h2>Enviar archivos a la PC</h2>
+<label class="dropzone" for="fileInput">
+<svg width="34" height="34" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 .5-8.97A6 6 0 0 0 6.3 8.5 4.5 4.5 0 0 0 6.5 19h11z"/><path d="M12 12v6"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg>
+<span class="dz-title">Tocá para elegir archivos</span>
+<input type="file" id="fileInput" multiple onchange="showFileName()">
+</label>
+<p class="hint" id="fileName">Ningún archivo seleccionado</p>
+<button class="primary" id="uploadBtn" onclick="uploadFile()">Subir archivos</button>
+<progress id="progressBar" value="0" max="100"></progress>
+<p id="status" class="hint"></p>
+</div>
 
-  <div class="card" id="propagateCard" style="display:none">
-    <h2>¿Querés compartir archivos desde este dispositivo sin internet?</h2>
-    <button class="primary" id="propagateBtn" style="display:none" onclick="window.location.href='/api/propagate'">Descargar Zap para este dispositivo</button>
-    <p class="hint">Archivos que ofrece el Host:</p>
-    <ul id="payloadList"></ul>
-  </div>
+<div class="card" id="propagateCard" style="display:none">
+<h2>¿Querés compartir archivos desde este dispositivo sin internet?</h2>
+<p class="hint">Archivos que ofrece el Host:</p>
+<ul id="payloadList"></ul>
+<button class="primary" id="propagateBtn" style="display:none" onclick="window.location.href='/api/propagate'">Descargar Zap para este dispositivo</button>
+</div>
+</div>
 
-  <script>
+<script>
     var lastFilesJson = "";
 
     function switchTab(which) {
@@ -66,17 +69,19 @@
         list.innerHTML = "";
         if (files.length === 0) {
           var empty = document.createElement("li");
-          empty.textContent = "No hay archivos en /Share";
+          empty.textContent = "No hay archivos compartidos por el Host";
           list.appendChild(empty);
           return;
         }
         for (var i = 0; i < files.length; i++) {
-          var name = files[i];
+          var item = files[i] || {};
+          var name = item.name || String(files[i]);
+          var id = item.id || "";
           var li = document.createElement("li");
           var span = document.createElement("span");
           span.textContent = name;
           var link = document.createElement("a");
-          link.href = "/download/" + encodeURIComponent(name);
+          link.href = "/download/" + encodeURIComponent(id || name);
           link.setAttribute("download", name);
           link.textContent = "Descargar";
           li.appendChild(span);

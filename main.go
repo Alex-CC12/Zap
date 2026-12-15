@@ -37,26 +37,26 @@ var cssContent []byte
 
 const (
 	setupAddr   = "127.0.0.1:8080"
-	shareDir    = "./Share"
 	idleTimeout = 30 * time.Second
 )
 
 var (
+	shareDir    = "./Share"
 	receivedDir = "./Received"
 	pendingDir  = "./Pending"
 )
 
 var (
-	cfg        Config
-	currentIP  string
-	baseURL    string
-	guestURL   string
-	logFile    *os.File
-	serverMu   sync.Mutex
-	setupSrv   *http.Server
-	mainSrv    *http.Server
-	idleMu     sync.Mutex
-	idleTimer  *time.Timer
+	cfg       Config
+	currentIP string
+	baseURL   string
+	guestURL  string
+	logFile   *os.File
+	serverMu  sync.Mutex
+	setupSrv  *http.Server
+	mainSrv   *http.Server
+	idleMu    sync.Mutex
+	idleTimer *time.Timer
 )
 
 func initLog() {
@@ -104,10 +104,12 @@ func main() {
 	os.MkdirAll(receivedDir, os.ModePerm)
 	os.MkdirAll(pendingDir, os.ModePerm)
 	ensurePayloadsDir()
+	loadShared()
 
 	// La configuración guardada no se aplica hasta que el usuario confirme en /setup.
 	cfg, _ = loadConfig()
 	initSession()
+	startHostWatchdog()
 	updateURLs()
 
 	if err := startSetupServer(); err != nil {
@@ -192,6 +194,7 @@ func startMainServer(port int) error {
 		return err
 	}
 	mainSrv = &http.Server{Handler: buildMainMux()}
+	resetHostWatch()
 	go mainSrv.Serve(ln)
 	return nil
 }
@@ -419,7 +422,15 @@ func buildMainMux() *http.ServeMux {
 		writeJSON(w, map[string]int{"accepted": aceptados, "rejected": rechazados})
 	}))
 
+	mux.HandleFunc("/api/host/ping", hostOnly(handleHostPing))
+	mux.HandleFunc("/api/host/close", hostOnly(handleHostClose))
 	mux.HandleFunc("/api/stop", hostOnly(handleStop))
+
+	// Selección de archivos que el Host comparte con los invitados.
+	mux.HandleFunc("/api/share", hostOnly(handleShareList))
+	mux.HandleFunc("/api/share/toggle", hostOnly(handleShareToggle))
+	mux.HandleFunc("/api/share/remove", hostOnly(handleShareRemove))
+	mux.HandleFunc("/api/share/pick", hostOnly(handleSharePick))
 
 	mux.HandleFunc("/api/open", hostOnly(func(w http.ResponseWriter, r *http.Request) {
 		target := ""
@@ -460,9 +471,9 @@ func buildMainMux() *http.ServeMux {
 		w.Write([]byte("OK"))
 	})
 
-	mux.Handle("/api/files", guestOnly(listFiles(shareDir)))
+	mux.Handle("/api/files", guestOnly(http.HandlerFunc(handleListShared)))
 	mux.HandleFunc("/api/received", hostOnly(listFiles(receivedDir)))
-	mux.Handle("/download/", guestOnly(http.StripPrefix("/download/", http.FileServer(http.Dir(shareDir)))))
+	mux.Handle("/download/", guestOnly(http.HandlerFunc(handleDownloadShared)))
 	mux.Handle("/api/upload", guestOnly(http.HandlerFunc(handleUpload)))
 	mux.Handle("/api/upload/status", guestOnly(http.HandlerFunc(handleUploadStatus)))
 
@@ -478,6 +489,9 @@ func handleStop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Solo localhost", http.StatusForbidden)
 		return
 	}
+
+	// El panel se va al setup: no debe disparar el apagado por cierre de pestaña.
+	disableHostWatch()
 
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("OK"))

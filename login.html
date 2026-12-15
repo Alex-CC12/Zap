@@ -8,19 +8,22 @@
 </head>
 <body>
 
-  <div class="card">
-    <h1>Zap · Transferencia local</h1>
-    <p class="hint">Esta conexión requiere clave de acceso.</p>
+<div class="page page-narrow page-center">
+<div class="card card-hero">
+<div class="center-head">
+<span class="brand-icon lg"><svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+<h1>Zap</h1><p class="sub">Necesitás la clave de acceso</p>
+</div>
+<form onsubmit="entrar(); return false;">
+<label class="center" for="clave">Clave</label>
+<input type="password" id="clave" autocomplete="current-password" class="pin-input">
+<button class="primary" type="submit">Entrar</button>
+</form>
+<p id="status" class="hint center"></p>
+</div>
+</div>
 
-    <form onsubmit="entrar(); return false;">
-      <label for="clave">Clave</label>
-      <input type="password" id="clave" autocomplete="current-password">
-      <button class="primary" type="submit">Entrar</button>
-    </form>
-    <p id="status" class="hint"></p>
-  </div>
-
-  <script>
+<script>
     function entrar() {
       var status = document.getElementById("status");
       status.textContent = "Verificando...";

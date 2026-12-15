@@ -8,40 +8,56 @@
 </head>
 <body>
 
-  <div class="card">
-    <h1>Zap · Panel del Host</h1>
-    <img class="qr big" src="/api/qr" alt="QR para abrir Zap en otro dispositivo">
-    <p class="hint">Escaneá este QR desde otro dispositivo de la misma Wi-Fi</p>
-    <p class="big-url" id="hostUrl">Cargando dirección...</p>
-    <p class="hint" id="keyStatus"></p>
-    <p class="hint" id="modeStatus"></p>
-  </div>
+<div class="page">
+<div class="card card-hero">
+<div class="brand">
+<span class="brand-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></span>
+<div class="brand-text"><h1>Panel del Host</h1><p class="sub">Zap · transferencia local</p></div>
+<span class="badge live"><span class="live-dot"></span>En vivo</span>
+</div>
+<div class="pills"><p class="badge off" id="keyStatus"></p><p class="badge off" id="modeStatus"></p></div>
+<button class="primary danger" onclick="dejarDeCompartir()">Dejar de Compartir</button>
+<p class="hint center">Al cerrar esta pestaña, el servidor se apaga solo.</p>
+</div>
 
-  <div class="card" id="pendingCard">
-    <h2>Solicitudes pendientes <span class="meta" id="pendingCount"></span></h2>
-    <ul id="pendingList"><li>No hay solicitudes</li></ul>
-    <p class="pending-actions">
-      <button class="small" onclick="decidirTodos(true)">Aceptar todos</button>
-      <button class="small danger" onclick="decidirTodos(false)">Rechazar todos</button>
-    </p>
-    <p class="hint" id="pendingStatus"></p>
-  </div>
+<div class="card">
+<h2>Conexión</h2>
+<img class="qr big" src="/api/qr" alt="Código QR">
+<p class="hint center">Escaneá el QR desde otro dispositivo.</p>
+<p class="big-url" id="hostUrl">Cargando dirección...</p>
+<div class="quick-row" id="folderCard">
+<button class="primary second" onclick="openFolder('share')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Share</button>
+<button class="primary second" onclick="openFolder('received')"><svg width="18" height="18" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir Received</button>
+<p class="hint" id="openStatus"></p>
+</div>
+</div>
 
-  <div class="card">
-    <h2>Dispositivos conectados <span class="meta" id="deviceCount"></span></h2>
-    <ul id="deviceList"><li>Cargando...</li></ul>
-    <p class="hint">La lista se actualiza sola cada 5 segundos.</p>
-  </div>
+<div class="card" id="shareCard">
+<h2>Archivos compartidos <span class="meta" id="shareCount"></span></h2>
+<p class="hint" id="shareFolder"></p>
+<ul id="sharedList"><li>Cargando...</li></ul>
+<button class="primary" id="pickShareBtn" onclick="elegirArchivosExternos()">Agregar archivo fuera de Share…</button>
+<p class="hint">Solo estos archivos son visibles para los invitados.</p>
+<p class="hint" id="shareStatus"></p>
+<h2 style="margin-top:18px">Archivos en la carpeta Share</h2>
+<ul id="shareCandidates"><li>Cargando...</li></ul>
+<button class="primary second" onclick="loadShare()">Actualizar lista</button>
+</div>
 
-  <div class="card" id="folderCard">
-    <h2>Control del Host</h2>
-    <button class="primary" onclick="openFolder('share')">Abrir carpeta Share</button>
-    <button class="primary second" onclick="openFolder('received')">Abrir carpeta Received</button>
-    <button class="primary second" onclick="dejarDeCompartir()">Dejar de Compartir</button>
-    <p class="hint" id="openStatus"></p>
-  </div>
+<div class="card card-warn" id="pendingCard">
+<h2>Solicitudes pendientes <span class="meta" id="pendingCount"></span></h2>
+<ul id="pendingList"><li>No hay solicitudes</li></ul>
+<p class="pending-actions"><button class="small" onclick="decidirTodos(true)">Aceptar todos</button><button class="small danger" onclick="decidirTodos(false)">Rechazar todos</button></p>
+<p class="hint" id="pendingStatus"></p>
+</div>
 
-  <script>
+<div class="card">
+<h2>Dispositivos conectados <span class="meta" id="deviceCount"></span></h2>
+<ul id="deviceList"><li>Cargando...</li></ul>
+</div>
+</div>
+
+<script>
     var lastDevicesJson = "";
 
     function loadInfo() {
@@ -233,6 +249,159 @@
       xhr.send();
     }
 
+    var lastShareJson = "";
+
+    function loadShare() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/share", true);
+      xhr.onload = function () {
+        if (xhr.status !== 200) return;
+        var json = xhr.responseText;
+        if (json === lastShareJson) return;
+        lastShareJson = json;
+
+        var data;
+        try { data = JSON.parse(json); } catch (e) { return; }
+        var items = data.items || [];
+        var candidates = data.candidates || [];
+
+        document.getElementById("shareCount").textContent = "(" + items.length + ")";
+        document.getElementById("shareFolder").textContent = "Carpeta: " + (data.folder || "Share");
+
+        var lista = document.getElementById("sharedList");
+        lista.innerHTML = "";
+        if (items.length === 0) {
+          var vacio = document.createElement("li");
+          vacio.textContent = "No compartiste ningún archivo todavía";
+          lista.appendChild(vacio);
+        }
+        for (var i = 0; i < items.length; i++) {
+          var item = items[i];
+          var li = document.createElement("li");
+
+          var info = document.createElement("span");
+          var titulo = document.createElement("span");
+          titulo.className = "pending-head";
+          titulo.textContent = item.name;
+          var meta = document.createElement("span");
+          meta.className = "pending-meta";
+          var origen = item.source === "external" ? "Fuera de Share" : "Carpeta Share";
+          meta.textContent = origen + (item.exists ? "" : " · no encontrado");
+          if (item.source === "external") {
+            meta.textContent += " · " + item.path;
+            meta.title = item.path;
+          }
+          info.appendChild(titulo);
+          info.appendChild(meta);
+
+          var acciones = document.createElement("span");
+          acciones.className = "pending-actions";
+          var quitar = document.createElement("button");
+          quitar.className = "small danger";
+          quitar.textContent = "Quitar";
+          quitar.onclick = (function (id) {
+            return function () { quitarCompartido(id); };
+          })(item.id);
+          acciones.appendChild(quitar);
+
+          li.appendChild(info);
+          li.appendChild(acciones);
+          lista.appendChild(li);
+        }
+
+        var cands = document.getElementById("shareCandidates");
+        cands.innerHTML = "";
+        if (candidates.length === 0) {
+          var sinArchivos = document.createElement("li");
+          sinArchivos.textContent = "La carpeta Share está vacía";
+          cands.appendChild(sinArchivos);
+        }
+        for (var j = 0; j < candidates.length; j++) {
+          var c = candidates[j];
+          var lc = document.createElement("li");
+          var nombre = document.createElement("span");
+          nombre.textContent = c.name;
+          var boton = document.createElement("button");
+          boton.className = c.selected ? "small second" : "small";
+          boton.textContent = c.selected ? "Ocultar" : "Compartir";
+          boton.onclick = (function (name, selected) {
+            return function () { alternarCompartido(name, selected); };
+          })(c.name, !c.selected);
+          lc.appendChild(nombre);
+          lc.appendChild(boton);
+          cands.appendChild(lc);
+        }
+      };
+      xhr.send();
+    }
+
+    function alternarCompartido(name, selected) {
+      postForm("/api/share/toggle", "name=" + encodeURIComponent(name) + "&selected=" + (selected ? 1 : 0),
+        function (ok, texto) {
+          document.getElementById("shareStatus").textContent = ok
+            ? (selected ? "Archivo compartido: " + name : "Archivo oculto: " + name)
+            : "No se pudo cambiar: " + texto;
+          lastShareJson = "";
+          loadShare();
+        });
+    }
+
+    function quitarCompartido(id) {
+      postForm("/api/share/remove", "id=" + encodeURIComponent(id), function (ok, texto) {
+        document.getElementById("shareStatus").textContent = ok
+          ? "Archivo quitado de la lista"
+          : "No se pudo quitar: " + texto;
+        lastShareJson = "";
+        loadShare();
+      });
+    }
+
+    function elegirArchivosExternos() {
+      var boton = document.getElementById("pickShareBtn");
+      var status = document.getElementById("shareStatus");
+      boton.disabled = true;
+      status.textContent = "Abriendo el selector de archivos en la PC...";
+      var aviso = setTimeout(function () {
+        if (boton.disabled) {
+          status.textContent = "El selector está abierto en la PC. Si no lo ves, mirá la barra de tareas o usá Alt+Tab.";
+        }
+      }, 3000);
+
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/share/pick", true);
+      xhr.onload = function () {
+        clearTimeout(aviso);
+        boton.disabled = false;
+        if (xhr.status !== 200) {
+          status.textContent = "No se pudo abrir el selector: " + xhr.responseText;
+          return;
+        }
+        var res;
+        try { res = JSON.parse(xhr.responseText); } catch (e) { res = {}; }
+        var agregados = (res.added || []).length;
+        var omitidos = (res.skipped || []).length;
+        var errores = res.errors || [];
+        var texto = "";
+        if (agregados || omitidos) {
+          texto = agregados + " agregado(s), " + omitidos + " ya estaban";
+        } else {
+          texto = "No se agregó ningún archivo";
+        }
+        if (errores.length) {
+          texto += " · " + errores.length + " error(es): " + errores.join("; ");
+        }
+        status.textContent = texto;
+        lastShareJson = "";
+        loadShare();
+      };
+      xhr.onerror = function () {
+        clearTimeout(aviso);
+        boton.disabled = false;
+        status.textContent = "Error de red al abrir el selector";
+      };
+      xhr.send();
+    }
+
     function openFolder(dir) {
       var status = document.getElementById("openStatus");
       status.textContent = "Abriendo carpeta...";
@@ -254,15 +423,57 @@
     }
     if (esDispositivoMovilOTV()) {
       document.getElementById("folderCard").style.display = "none";
+      document.getElementById("shareCard").style.display = "none";
+    }
+
+    // ---- Presencia del panel: al cerrar esta pestaña se apaga el servidor ----
+    var hostTabId = (function () {
+      try {
+        if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+      } catch (e) {}
+      return "tab-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    })();
+
+    function avisarHost(accion) {
+      try {
+        var cuerpo = "id=" + encodeURIComponent(hostTabId);
+        if (accion === "close" && navigator.sendBeacon) {
+          var datos = new Blob([cuerpo], { type: "application/x-www-form-urlencoded" });
+          if (navigator.sendBeacon("/api/host/close", datos)) return;
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/host/" + accion, true);
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        xhr.send(cuerpo);
+      } catch (e) {}
+    }
+
+    avisarHost("ping");
+    setInterval(function () { avisarHost("ping"); }, 10000);
+
+    if (window.addEventListener) {
+      window.addEventListener("pagehide", function (e) {
+        if (e && e.persisted) return; // la página puede volver desde bfcache
+        avisarHost("close");
+      }, false);
+      window.addEventListener("pageshow", function () { avisarHost("ping"); }, false);
+      window.addEventListener("focus", function () { avisarHost("ping"); }, false);
+    }
+    if (document.addEventListener) {
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) avisarHost("ping");
+      }, false);
     }
 
     loadInfo();
     loadDevices();
     loadPending();
+    loadShare();
     setInterval(loadDevices, 5000);
     setInterval(loadPending, 2000);
+    setInterval(loadShare, 5000);
     if (window.addEventListener) {
-      window.addEventListener("focus", function () { loadDevices(); loadPending(); }, false);
+      window.addEventListener("focus", function () { loadDevices(); loadPending(); loadShare(); }, false);
     }
   </script>
 </body>
