@@ -1,2 +1,8 @@
 servidor.exe
 /dist/
+/config.json
+/shared.json
+/zap.log
+/Received/
+/Pending/
+/Share/
